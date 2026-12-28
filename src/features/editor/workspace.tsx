@@ -4,6 +4,7 @@ import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_NODE_SIZE, freePosition } from "@/domain/workflow/layout";
 import { serializeWorkflow } from "@/domain/workflow/transfer";
@@ -69,8 +70,9 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
   const download = () => {
     const { graph } = store.getState();
     const exportedAt = new Date().toISOString();
-    const { text } = serializeWorkflow({ name, graph }, exportedAt, nodeRegistry);
+    const { text, removed } = serializeWorkflow({ name, graph }, exportedAt, nodeRegistry);
     downloadTextFile(toFileName(name), text);
+    if (removed) toast.info(`Downloaded without ${removed} sensitive header(s)`);
   };
 
   return (

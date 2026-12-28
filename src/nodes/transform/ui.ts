@@ -6,5 +6,5 @@ export const transformUi: NodeUi = {
   description: "Builds a new object from earlier data",
   category: "logic",
   icon: Shuffle,
-  fields: [{ kind: "pairs", name: "fields", label: "Output fields", itemLabel: "Field" }],
+  fields: [{ kind: "pairs", name: "fields", label: "Output fields", itemLabel: "Field", expression: true }],
 };

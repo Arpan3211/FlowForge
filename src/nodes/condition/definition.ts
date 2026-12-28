@@ -8,4 +8,5 @@ export const condition = defineNode({
   outputs: ["true", "false"],
   configSchema: z.object(comparisonShape).superRefine(requireRight),
   defaults: { left: "", operator: "equals", right: "" },
+  sample: () => ({ result: true }),
 });

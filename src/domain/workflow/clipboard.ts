@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { renameInValue } from "@/domain/expressions/references";
 import type { NodeCatalog } from "./catalog";
 import { findTypeProblem } from "./connections";
 import { nextKey, usedKeys } from "./factory";
 import { stripSensitiveHeaders } from "./headers";
+import { referencedKeys } from "./references";
 import { edgeIdSchema, nodeIdSchema, workflowGraphSchema } from "./schema";
 import type { NodeId, WorkflowEdge, WorkflowGraph, WorkflowNode } from "./types";
 
@@ -15,6 +17,8 @@ export interface Copied {
   text: string;
   /** Complete, to be kept in memory only. */
   fragment: WorkflowGraph;
+  /** How many sensitive headers `text` leaves out. */
+  removed: number;
 }
 
 /** The chosen nodes and the connections between them, or null if none. */
@@ -33,8 +37,12 @@ export function copySelection(
     nodes: Object.fromEntries(nodes.map((node) => [node.id, node])),
     edges: Object.fromEntries(edges.map((edge) => [edge.id, edge])),
   };
-  const safe = stripSensitiveHeaders(fragment, catalog).graph;
-  return { text: JSON.stringify({ format: FORMAT, graph: safe }), fragment };
+  const safe = stripSensitiveHeaders(fragment, catalog);
+  return {
+    text: JSON.stringify({ format: FORMAT, graph: safe.graph }),
+    fragment,
+    removed: safe.removed,
+  };
 }
 
 /** Clipboard text can come from anywhere, so it is validated like an import. */
@@ -70,14 +78,29 @@ export function preparePaste(
   }
 
   const keys = usedKeys(graph);
+  // New keys avoid dangling references, but a cut node gets its own key back.
+  const taken = new Set([...keys, ...referencedKeys(graph), ...usedKeys(fragment)]);
   const ids = new Map<NodeId, NodeId>();
-  const nodes = originals.map((node) => {
+  const renames = new Map<string, string>();
+  const copies = originals.map((node) => {
     const id = nodeIdSchema.parse(createId());
-    const key = keys.has(node.key) ? nextKey(node.type, keys) : node.key;
+    let key = node.key;
+    if (keys.has(key)) {
+      key = nextKey(node.type, taken);
+      renames.set(node.key, key);
+    }
     keys.add(key);
+    taken.add(key);
     ids.set(node.id, id);
     return { ...node, id, key, position: shifted(node, offset) };
   });
+  // References among the pasted nodes follow their new keys.
+  const nodes = renames.size
+    ? copies.map((node) => ({
+        ...node,
+        config: renameInValue(node.config, renames) as WorkflowNode["config"],
+      }))
+    : copies;
 
   const edges = Object.values(fragment.edges).map((edge) => ({
     ...edge,

@@ -49,7 +49,7 @@ describe("editor store", () => {
   it("copies, pastes and removes a connected selection", () => {
     const { state } = setup(["a", "b"], [["a", "b"]]);
     state().selectAll();
-    const text = state().copy()!;
+    const { text } = state().copy()!;
 
     expect(state().paste(text)).toBe(true);
     expect(Object.values(state().graph.nodes).map((node) => node.key)).toEqual([
@@ -106,10 +106,20 @@ describe("editor store", () => {
       config: { headers: [{ name: "Authorization", value: "Bearer s3cret" }] },
     });
     state().selectAll();
-    const text = state().copy()!;
+    const { text } = state().copy()!;
 
     expect(text).not.toContain("s3cret");
     state().paste(text);
     expect(JSON.stringify(Object.values(state().graph.nodes)[1]?.config)).toContain("s3cret");
+  });
+
+  it("duplicates without replacing what was copied", () => {
+    const { state } = setup(["a", "b"]);
+    state().onNodesChange(new NodeChangeset([{ id: "a", type: "select", selected: true }]));
+    const { text } = state().copy()!;
+    state().selectAll();
+    state().duplicate();
+    state().paste(text);
+    expect(Object.keys(state().graph.nodes)).toHaveLength(5);
   });
 });

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineNode, SINGLE_OUTPUT } from "../definition";
-import { emailAddress, requiredText } from "../rules";
+import { defineNode, textOf, SINGLE_OUTPUT } from "../definition";
+import { emailAddress, requiredText, templateText } from "../rules";
 
 export const email = defineNode({
   type: "email",
@@ -9,7 +9,12 @@ export const email = defineNode({
   configSchema: z.object({
     to: emailAddress,
     subject: requiredText("Enter a subject"),
-    body: z.string(),
+    body: templateText,
   }),
   defaults: { to: "", subject: "", body: "" },
+  sample: (config, resolve) => ({
+    sent: true,
+    to: resolve(textOf(config.to)),
+    subject: resolve(textOf(config.subject)),
+  }),
 });

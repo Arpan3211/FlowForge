@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useController, useFormContext, useFormState } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { isSensitiveHeader } from "@/domain/workflow/headers";
+import { ExpressionInput } from "@/features/data-mapping/expression-input";
 import type { FieldSpec } from "@/nodes/ui";
 import { errorAt } from "./errors";
 import { controlClass, describe } from "./field-shell";
@@ -47,6 +48,7 @@ export function PairsField({ field: spec }: { field: Spec }) {
           label={`${spec.itemLabel} ${index + 1}`}
           row={row}
           masked={Boolean(spec.secret) && isSensitiveHeader(row.name)}
+          expression={Boolean(spec.expression)}
           error={errorAt(errors, `config.${spec.name}.${index}.name`)}
           onChange={(patch) => update(index, patch)}
           onRemove={() => field.onChange(rows.filter((_, i) => i !== index))}
@@ -70,12 +72,14 @@ interface RowProps {
   label: string;
   row: Pair;
   masked: boolean;
+  expression: boolean;
   error: string | undefined;
   onChange: (patch: Partial<Pair>) => void;
   onRemove: () => void;
 }
 
-function PairRow({ id, label, row, masked, error, onChange, onRemove }: RowProps) {
+function PairRow(props: RowProps) {
+  const { id, label, row, masked, expression, error, onChange, onRemove } = props;
   const [revealed, setRevealed] = useState(false);
 
   return (
@@ -101,16 +105,27 @@ function PairRow({ id, label, row, masked, error, onChange, onRemove }: RowProps
         </Button>
       </div>
       <div className="flex gap-1">
-        <input
-          aria-label={`${label} value`}
-          placeholder="Value"
-          type={masked && !revealed ? "password" : "text"}
-          // Stops password managers offering to store a header value.
-          autoComplete={masked ? "new-password" : "off"}
-          className={controlClass}
-          value={row.value}
-          onChange={(event) => onChange({ value: event.target.value })}
-        />
+        {expression ? (
+          <div className="min-w-0 flex-1">
+            <ExpressionInput
+              id={`${id}-value`}
+              label={`${label} value`}
+              placeholder="Value"
+              secret={masked ? (revealed ? "shown" : "hidden") : undefined}
+              value={row.value}
+              onChange={(value) => onChange({ value })}
+            />
+          </div>
+        ) : (
+          <input
+            aria-label={`${label} value`}
+            placeholder="Value"
+            autoComplete="off"
+            className={controlClass}
+            value={row.value}
+            onChange={(event) => onChange({ value: event.target.value })}
+          />
+        )}
         {masked && (
           <Button
             type="button"

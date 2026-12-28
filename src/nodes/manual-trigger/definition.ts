@@ -7,4 +7,5 @@ export const manualTrigger = defineNode({
   outputs: SINGLE_OUTPUT,
   configSchema: z.object({}),
   defaults: {},
+  sample: () => ({}),
 });

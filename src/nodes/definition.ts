@@ -26,3 +26,14 @@ export function defineNode<
 }
 
 export const SINGLE_OUTPUT = ["out"] as const;
+
+export const textOf = (value: unknown) => (typeof value === "string" ? value : "");
+
+/** Parsed JSON for sample data, or null while it is not valid. */
+export function parsedJson(value: unknown): WorkflowNode["config"][string] {
+  try {
+    return JSON.parse(textOf(value)) as WorkflowNode["config"][string];
+  } catch {
+    return null;
+  }
+}

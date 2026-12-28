@@ -2,7 +2,7 @@ import { isEqualJson } from "./equal";
 import type { EdgeId, NodeId, WorkflowEdge, WorkflowGraph, WorkflowNode } from "./types";
 
 export type Position = WorkflowNode["position"];
-export type NodePatch = Partial<Pick<WorkflowNode, "name" | "config" | "policy">>;
+export type NodePatch = Partial<Pick<WorkflowNode, "name" | "config" | "policy" | "sampleOutput">>;
 
 /** Every edit is plain data, so it can be tested, merged and inverted. */
 export type Command =
@@ -84,8 +84,11 @@ function updateNode(graph: WorkflowGraph, id: NodeId, patch: NodePatch): Applied
   // Untouched parts keep their identity, which subscribers rely on.
   const pick = (source: NodePatch) =>
     Object.fromEntries(changed.map((key) => [key, source[key]])) as NodePatch;
+  const next = { ...node, ...pick(patch) };
+  // "No override" means no key at all.
+  if (next.sampleOutput === undefined) delete next.sampleOutput;
   return {
-    graph: { nodes: { ...graph.nodes, [id]: { ...node, ...pick(patch) } }, edges: graph.edges },
+    graph: { nodes: { ...graph.nodes, [id]: next }, edges: graph.edges },
     inverse: { type: "updateNode", id, patch: pick(node) },
   };
 }

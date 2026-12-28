@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineNode, SINGLE_OUTPUT } from "../definition";
-import { httpUrl, jsonText, namedValues, wholeNumber } from "../rules";
+import { defineNode, parsedJson, SINGLE_OUTPUT } from "../definition";
+import { httpUrl, jsonText, namedValues, templateText, wholeNumber } from "../rules";
 
 export const httpRequest = defineNode({
   type: "http_request",
@@ -14,7 +14,7 @@ export const httpRequest = defineNode({
       z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/, "Enter a header name without spaces"),
       false,
     ),
-    body: z.string(),
+    body: templateText,
     mockStatus: wholeNumber(100, 599),
     mockBody: jsonText,
   }),
@@ -26,4 +26,8 @@ export const httpRequest = defineNode({
     mockStatus: 200,
     mockBody: '{\n  "ok": true\n}',
   },
+  sample: (config) => ({
+    status: config.mockStatus ?? null,
+    body: parsedJson(config.mockBody),
+  }),
 });

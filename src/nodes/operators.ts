@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { requiredText } from "./rules";
+import { requiredText, templateText } from "./rules";
 
 export const operatorSchema = z.enum([
   "equals",
@@ -20,7 +20,7 @@ export const isUnary = (operator: unknown) =>
 export const comparisonShape = {
   left: requiredText("Enter a value to compare"),
   operator: operatorSchema,
-  right: z.string(),
+  right: templateText,
 };
 
 export function requireRight(

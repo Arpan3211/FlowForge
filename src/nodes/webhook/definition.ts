@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineNode, SINGLE_OUTPUT } from "../definition";
+import { defineNode, parsedJson, SINGLE_OUTPUT } from "../definition";
 import { jsonText } from "../rules";
 
 export const webhook = defineNode({
@@ -11,4 +11,5 @@ export const webhook = defineNode({
     samplePayload: jsonText,
   }),
   defaults: { path: "/incoming", samplePayload: '{\n  "email": "ada@example.com"\n}' },
+  sample: (config) => parsedJson(config.samplePayload),
 });

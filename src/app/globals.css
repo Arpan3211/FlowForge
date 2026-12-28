@@ -134,3 +134,29 @@
   --xy-edge-stroke-default: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
   --xy-edge-stroke-selected-default: var(--foreground);
 }
+
+/* CodeMirror fields match the other inputs. */
+.code-field .cm-editor.cm-focused {
+  outline: none;
+}
+.code-field .cm-content {
+  padding: 6px 4px;
+  caret-color: var(--foreground);
+}
+.code-field-multiline .cm-content {
+  min-height: 5.5rem;
+}
+.code-field .cm-scroller {
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.75rem;
+}
+.cm-tooltip.cm-tooltip-autocomplete {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+/* The default syntax colours are meant for a light background. */
+.dark .code-field .cm-line span {
+  color: inherit;
+}

@@ -12,7 +12,7 @@ const LABELS: Record<Operator, string> = {
 };
 
 export const comparisonFields: readonly FieldSpec[] = [
-  { kind: "text", name: "left", label: "Value" },
+  { kind: "text", name: "left", label: "Value", expression: true },
   {
     kind: "select",
     name: "operator",
@@ -23,6 +23,7 @@ export const comparisonFields: readonly FieldSpec[] = [
     kind: "text",
     name: "right",
     label: "Compare with",
+    expression: true,
     visibleWhen: (config) => !isUnary(config.operator),
   },
 ];

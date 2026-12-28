@@ -7,8 +7,8 @@ export const emailUi: NodeUi = {
   category: "action",
   icon: Mail,
   fields: [
-    { kind: "text", name: "to", label: "To" },
-    { kind: "text", name: "subject", label: "Subject" },
-    { kind: "textarea", name: "body", label: "Message", help: "No email is ever sent." },
+    { kind: "text", name: "to", label: "To", expression: true },
+    { kind: "text", name: "subject", label: "Subject", expression: true },
+    { kind: "textarea", name: "body", label: "Message", expression: true, help: "No email is ever sent." },
   ],
 };

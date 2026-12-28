@@ -1,10 +1,17 @@
 import { z } from "zod";
+import { parseTemplate } from "@/domain/expressions/template";
 
 /** Values holding `{{ … }}` are checked after they are resolved, at run time. */
 const isTemplate = (value: string) => value.includes("{{");
 
+/** Text that may hold `{{ … }}`; a syntax mistake is reported on the field. */
+export const templateText = z.string().superRefine((value, ctx) => {
+  const parsed = parseTemplate(value);
+  if (!parsed.ok) ctx.addIssue({ code: "custom", message: `Expression: ${parsed.error}` });
+});
+
 export const requiredText = (message: string) =>
-  z.string().refine((value) => value.trim() !== "", message);
+  templateText.refine((value) => value.trim() !== "", message);
 
 export const jsonText = z.string().refine((value) => {
   if (isTemplate(value)) return true;
@@ -33,8 +40,8 @@ export const wholeNumber = (min: number, max: number) => {
 };
 
 /** A list of `{ name, value }` rows with a unique, non-empty name each. */
-export const namedValues = (nameRule: z.ZodString, caseSensitive: boolean) =>
-  z.array(z.object({ name: nameRule, value: z.string() })).superRefine((rows, ctx) => {
+export const namedValues = (nameRule: z.ZodType<string>, caseSensitive: boolean) =>
+  z.array(z.object({ name: nameRule, value: templateText })).superRefine((rows, ctx) => {
     const seen = new Set<string>();
     rows.forEach((row, index) => {
       const name = caseSensitive ? row.name : row.name.toLowerCase();

@@ -33,7 +33,7 @@ canvas.
 3. Config panel: forms generated from the registry, conditional fields, inline
    validation, renaming nodes. **Done.**
 4. Data mapping: drag an earlier node's output field into an input, expression
-   autocomplete, live preview. Never `eval` or `new Function`.
+   autocomplete, live preview. Never `eval` or `new Function`. **Done.**
 5. Validation and publishing: exactly one trigger, clear errors on nodes, draft
    vs read-only published versions, version history.
 6. Simulator, separate from the UI: branches, skipped nodes, delays, forced
@@ -144,7 +144,30 @@ Config panel
   retry values are not written, because the graph could not be saved.
 - Consecutive edits of one value are one undo step (`singleChangePath`).
 - Values containing `{{` skip format checks until expressions exist.
-- JSON fields are plain textareas until CodeMirror arrives in milestone 4.
+- The panel collapses to a rail; the choice is kept in `localStorage`.
+
+Data mapping
+
+- Suggestions and previews read **sample data**, never a run. Each node type has
+  a `sample` function; a node's optional `sampleOutput` overrides it. Only
+  upstream nodes are in scope. The UI labels this as sample data.
+- The milestone 6 simulator must use the mock settings, not `sampleOutput`.
+- Expressions: `src/domain/expressions/`. Own tokenizer, parser and interpreter;
+  own properties only, blocked prototype names, listed functions, limits on
+  length, nesting and count. Syntax: `{{ nodes.<key>.path }}`, `{{ item.path }}`
+  in filters. A field that is one expression keeps the value's type.
+- References use a node's `key`, never its name. New keys avoid any key still
+  referenced, so a new node never silently takes over a deleted one. Paste
+  rewrites references among the pasted nodes.
+- Warnings (deleted, not upstream, might be skipped) do not block saving.
+- A field takes expressions when its `ui.ts` entry says `expression: true`.
+- Expression fields are CodeMirror; Tab moves focus. Secret header values stay
+  plain inputs, so hiding and showing does not replace the element, and their
+  preview is hidden while masked.
+- Keyboard insertion: the data list inserts into the last focused field.
+- Export, copy and both download paths say when they leave headers out.
+- Chrome drops the copy event after a password box was used, so Ctrl+C and
+  Ctrl+X clear an empty selection first (`use-shortcuts.ts`).
 
 Planned design (not built yet)
 
@@ -153,10 +176,6 @@ Planned design (not built yet)
 - The simulator takes an injected clock and an `AbortSignal`.
 - A node runs if any incoming edge is active once all are resolved; otherwise it
   is skipped. Independent branches run concurrently.
-- Expressions use our own parser and interpreter: own properties only, no
-  prototype access, whitelisted functions, depth limit.
-- Expressions reference a node's `key`, never its name. Paste already assigns
-  new keys; rewriting references among pasted nodes comes with milestone 4.
 - Forced failures are run options, not workflow config.
 - Keyboard way to connect nodes (milestone 8).
 - Editor is desktop-first. Light and dark themes follow the system. Manual

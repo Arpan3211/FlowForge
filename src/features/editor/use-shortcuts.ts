@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { toast } from "sonner";
 import { useEditorStore } from "./store-context";
 
 export const SHORTCUT_HELP = [
@@ -55,16 +56,18 @@ export function useShortcuts({ save, autoLayout }: Actions) {
       if (!modified && event.target instanceof Element && event.target.closest(PANEL)) return;
       let action: (() => void) | undefined;
 
+      // Chrome keeps an invisible selection in a password box after focus has
+      // left it, and then never fires the copy event. Real selections have text.
+      if (modified && (key === "c" || key === "x")) {
+        const selection = window.getSelection();
+        if (!selection?.toString()) selection?.removeAllRanges();
+      }
+
       if (event.ctrlKey || event.metaKey) {
         if (key === "z") action = event.shiftKey ? state.redo : state.undo;
         else if (key === "y") action = state.redo;
         else if (key === "a") action = state.selectAll;
-        else if (key === "d") {
-          action = () => {
-            const text = state.copy();
-            if (text) state.paste(text);
-          };
-        }
+        else if (key === "d") action = state.duplicate;
       } else if (key === "delete" || key === "backspace") action = state.removeSelection;
       else if (key === "escape") action = state.clearSelection;
       else if (key === "l" && event.shiftKey) action = autoLayout;
@@ -78,10 +81,15 @@ export function useShortcuts({ save, autoLayout }: Actions) {
     // Native clipboard events need no permission prompt.
     const onCopy = (event: ClipboardEvent) => {
       if (inField(event.target) || window.getSelection()?.toString()) return;
-      const text = store.getState().copy();
-      if (!text) return;
-      event.clipboardData?.setData("text/plain", text);
+      const copied = store.getState().copy();
+      if (!copied) return;
+      event.clipboardData?.setData("text/plain", copied.text);
       event.preventDefault();
+      if (copied.removed) {
+        toast.info(`Copied without ${copied.removed} sensitive header(s)`, {
+          description: "Pasting in this tab keeps them.",
+        });
+      }
       if (event.type === "cut") store.getState().removeSelection();
     };
     const onPaste = (event: ClipboardEvent) => {

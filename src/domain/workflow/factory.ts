@@ -1,4 +1,5 @@
 import type { Position } from "./commands";
+import { referencedKeys } from "./references";
 import { nodeIdSchema } from "./schema";
 import type { WorkflowGraph, WorkflowNode } from "./types";
 
@@ -32,7 +33,8 @@ export function createNode(
   position: Position,
   createId: () => string,
 ): WorkflowNode {
-  const key = nextKey(type, usedKeys(graph));
+  // A dangling reference must not silently bind to a new node.
+  const key = nextKey(type, new Set([...usedKeys(graph), ...referencedKeys(graph)]));
   const number = key.slice(type.length + 1);
   return {
     id: nodeIdSchema.parse(createId()),

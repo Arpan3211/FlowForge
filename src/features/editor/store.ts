@@ -35,7 +35,9 @@ export interface EditorState extends history.History {
   selectAll(): void;
   clearSelection(): void;
   removeSelection(): void;
-  copy(): string | null;
+  /** `removed` counts sensitive headers left out of the clipboard text. */
+  copy(): { text: string; removed: number } | null;
+  duplicate(): void;
   /** False when the text is not FlowForge nodes. */
   paste(text: string): boolean;
   autoLayout(): void;
@@ -83,6 +85,12 @@ export function createEditorStore({
     };
     const run = (command: Command, mergeKey?: string) =>
       set(history.execute(get(), command, mergeKey));
+
+    const insert = (fragment: WorkflowGraph) => {
+      const { nodes, edges } = preparePaste(get().graph, fragment, createId);
+      run({ type: "addElements", nodes, edges });
+      select(new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)));
+    };
 
     return {
       ...history.createHistory(graph),
@@ -174,23 +182,31 @@ export function createEditorStore({
 
       copy() {
         const copied = copySelection(get().graph, get().selectedNodes, catalog);
-        if (copied) lastCopy = copied;
-        return copied?.text ?? null;
+        if (!copied) return null;
+        lastCopy = copied;
+        return { text: copied.text, removed: copied.removed };
+      },
+
+      // Straight from the graph, so the last real copy is not disturbed.
+      duplicate() {
+        const copied = copySelection(get().graph, get().selectedNodes, catalog);
+        if (copied) insert(copied.fragment);
       },
 
       paste(text) {
         const fragment = text === lastCopy?.text ? lastCopy.fragment : readClipboard(text, catalog);
         if (!fragment) return false;
-        const { nodes, edges } = preparePaste(get().graph, fragment, createId);
-        run({ type: "addElements", nodes, edges });
-        select(new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)));
+        insert(fragment);
         return true;
       },
 
       updateNode(id, patch) {
         const node = get().graph.nodes[id];
         if (!node) return;
-        const path = singleChangePath(node, { ...node, ...patch });
+        // A sample is one document: typing in it is one undo step, resetting another.
+        const path = patch.sampleOutput === undefined
+          ? singleChangePath(node, { ...node, ...patch })
+          : "sampleOutput";
         run({ type: "updateNode", id, patch }, path ? `edit:${id}:${path}` : undefined);
       },
 

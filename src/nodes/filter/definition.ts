@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineNode, SINGLE_OUTPUT } from "../definition";
+import { defineNode, textOf, SINGLE_OUTPUT } from "../definition";
 import { comparisonShape, requireRight } from "../operators";
 import { requiredText } from "../rules";
 
@@ -11,4 +11,9 @@ export const filter = defineNode({
     .object({ list: requiredText("Enter the list to filter"), ...comparisonShape })
     .superRefine(requireRight),
   defaults: { list: "", left: "", operator: "equals", right: "" },
+  sample: (config, resolve) => {
+    const list = resolve(textOf(config.list));
+    const items = Array.isArray(list) ? list : [];
+    return { items, count: items.length };
+  },
 });

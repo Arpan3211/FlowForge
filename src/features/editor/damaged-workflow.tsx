@@ -20,7 +20,14 @@ export function DamagedWorkflow({ id, reason }: { id: string; reason: string }) 
 
   const download = async () => {
     try {
-      downloadTextFile(`${id}.raw.json`, stringifyRaw(await repository.getRaw(id), isSensitiveEntry));
+      let removed = 0;
+      const text = stringifyRaw(await repository.getRaw(id), (entry) => {
+        const secret = isSensitiveEntry(entry);
+        if (secret) removed++;
+        return secret;
+      });
+      downloadTextFile(`${id}.raw.json`, text);
+      if (removed) toast.info(`Downloaded without ${removed} sensitive header(s)`);
     } catch {
       toast.error("Could not read the stored data");
     }

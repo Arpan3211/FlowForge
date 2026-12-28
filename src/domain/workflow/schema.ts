@@ -39,17 +39,21 @@ export const executionPolicySchema = z.object({
 export const MAX_CONFIG_DEPTH = 32;
 
 /** The depth check runs first: z.json() is recursive and would overflow. */
-const configSchema = z
-  .unknown()
-  .superRefine((value, ctx) => {
-    if (exceedsDepth(value, MAX_CONFIG_DEPTH)) {
-      ctx.addIssue({
-        code: "custom",
-        message: `Config is nested more than ${MAX_CONFIG_DEPTH} levels deep`,
-      });
-    }
-  })
-  .pipe(z.record(z.string(), z.json()));
+const bounded = <S extends z.ZodType>(label: string, schema: S) =>
+  z
+    .unknown()
+    .superRefine((value, ctx) => {
+      if (exceedsDepth(value, MAX_CONFIG_DEPTH)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${label} is nested more than ${MAX_CONFIG_DEPTH} levels deep`,
+        });
+      }
+    })
+    .pipe(schema);
+
+const configSchema = bounded("Config", z.record(z.string(), z.json()));
+export const sampleOutputSchema = bounded("Sample output", z.json());
 
 export const workflowNodeSchema = z.object({
   id: nodeIdSchema,
@@ -62,6 +66,8 @@ export const workflowNodeSchema = z.object({
   /** Validated per node type. A draft may hold an invalid config. */
   config: configSchema,
   policy: executionPolicySchema,
+  /** Example data the user typed, for suggestions and previews only. */
+  sampleOutput: sampleOutputSchema.optional(),
 });
 
 export const workflowEdgeSchema = z.object({

@@ -9,6 +9,10 @@ interface BaseField {
   readonly help?: string;
   /** Hidden fields keep their value. */
   readonly visibleWhen?: (config: Config) => boolean;
+  /** Accepts `{{ … }}`, with suggestions, preview and data insertion. */
+  readonly expression?: boolean;
+  /** Names the list field whose entries are `item` in this field. */
+  readonly itemsFrom?: string;
 }
 
 /** The form is generated from these; no node type has its own form code. */

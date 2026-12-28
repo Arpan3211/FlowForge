@@ -1,9 +1,13 @@
 "use client";
 
-import { FormProvider } from "react-hook-form";
+import { FormProvider, useWatch } from "react-hook-form";
 import type { WorkflowNode } from "@/domain/workflow/types";
+import { DataPanel } from "@/features/data-mapping/data-panel";
+import { MappingProvider } from "@/features/data-mapping/mapping-context";
+import { SampleOutput } from "@/features/data-mapping/sample-output";
 import { useEditorStore } from "@/features/editor/store-context";
 import type { NodeDefinition } from "@/nodes/definition";
+import { textOf } from "@/nodes/definition";
 import { nodeUi } from "@/nodes/ui-registry";
 import { ConfigField } from "./config-field";
 import { controlClass, describe, FieldShell } from "./field-shell";
@@ -21,6 +25,12 @@ export function NodeForm({
   const form = useNodeForm(node, definition);
   const ui = nodeUi(node.type);
   const nameError = form.formState.errors.name?.message;
+  const takesData = ui.fields.some((field) => field.expression);
+  const listField = ui.fields.find((field) => field.itemsFrom)?.itemsFrom;
+  const list = useWatch({
+    control: form.control,
+    name: (listField ? `config.${listField}` : "config") as `config.${string}`,
+  });
 
   return (
     <FormProvider {...form}>
@@ -45,9 +55,13 @@ export function NodeForm({
             {...form.register("name")}
           />
         </FieldShell>
-        {ui.fields.map((field) => (
-          <ConfigField key={field.name} field={field} />
-        ))}
+        <MappingProvider nodeId={node.id}>
+          {takesData && <DataPanel itemsFrom={listField ? textOf(list) : undefined} />}
+          {ui.fields.map((field) => (
+            <ConfigField key={field.name} field={field} />
+          ))}
+          <SampleOutput node={node} />
+        </MappingProvider>
         <PolicyFields />
       </form>
     </FormProvider>

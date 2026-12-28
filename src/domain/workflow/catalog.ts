@@ -1,3 +1,5 @@
+import type { Json, WorkflowNode } from "./types";
+
 /**
  * What the domain needs to know about a node type. Behaviour only: labels,
  * icons and form layout belong to the UI and never reach the domain.
@@ -9,6 +11,8 @@ export interface NodeTypeInfo {
   readonly outputs: readonly string[];
   /** Config keys that hold `{ name, value }` header lists. */
   readonly headerKeys?: readonly string[];
+  /** Example output for editing. `resolve` evaluates a template upstream. */
+  readonly sample?: (config: WorkflowNode["config"], resolve: (text: string) => Json) => Json;
 }
 
 /** Passed in by the caller, so domain code never imports the registry. */

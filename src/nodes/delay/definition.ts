@@ -8,4 +8,5 @@ export const delay = defineNode({
   outputs: SINGLE_OUTPUT,
   configSchema: z.object({ durationMs: wholeNumber(0, 60_000) }),
   defaults: { durationMs: 1000 },
+  sample: (config) => ({ waitedMs: config.durationMs ?? null }),
 });

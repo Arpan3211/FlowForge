@@ -8,7 +8,8 @@ export const filterUi: NodeUi = {
   category: "logic",
   icon: Filter,
   fields: [
-    { kind: "text", name: "list", label: "List" },
-    ...comparisonFields,
+    { kind: "text", name: "list", label: "List", expression: true },
+    // Evaluated once per entry, so these can use `item`.
+    ...comparisonFields.map((field) => ({ ...field, itemsFrom: "list" })),
   ],
 };

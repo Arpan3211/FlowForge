@@ -25,6 +25,8 @@ export type WorkflowSummary = z.infer<typeof workflowSummarySchema> & {
   damaged?: boolean;
 };
 
+export type Json = WorkflowNode["config"][string];
+
 export interface Workflow {
   summary: WorkflowSummary;
   draft: Draft;
