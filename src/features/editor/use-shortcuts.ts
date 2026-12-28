@@ -1,0 +1,90 @@
+"use client";
+
+import { useEffect } from "react";
+import { useEditorStore } from "./store-context";
+
+export const SHORTCUT_HELP = [
+  ["Ctrl Z", "Undo"],
+  ["Ctrl Shift Z", "Redo"],
+  ["Ctrl C / X / V", "Copy, cut, paste"],
+  ["Ctrl D", "Duplicate"],
+  ["Ctrl A", "Select all"],
+  ["Ctrl S", "Save now"],
+  ["Delete", "Remove selection"],
+  ["Shift L", "Auto-layout"],
+  ["Tab, then Enter", "Focus and select a node"],
+  ["Arrow keys", "Move selected nodes"],
+  ["Shift drag", "Select an area"],
+  ["Escape", "Clear selection"],
+] as const;
+
+/** Typing, menus and dialogs keep their normal keys. */
+const isElsewhere = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest(
+    "input, textarea, select, [contenteditable=true], [role=dialog], [role=alertdialog], [role=menu]",
+  ) !== null;
+
+interface Actions {
+  save: () => void;
+  autoLayout: () => void;
+}
+
+export function useShortcuts({ save, autoLayout }: Actions) {
+  const store = useEditorStore();
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || isElsewhere(event.target)) return;
+      const state = store.getState();
+      const key = event.key.toLowerCase();
+      let action: (() => void) | undefined;
+
+      if (event.ctrlKey || event.metaKey) {
+        if (key === "z") action = event.shiftKey ? state.redo : state.undo;
+        else if (key === "y") action = state.redo;
+        else if (key === "a") action = state.selectAll;
+        else if (key === "s") action = save;
+        else if (key === "d") {
+          action = () => {
+            const text = state.copy();
+            if (text) state.paste(text);
+          };
+        }
+      } else if (key === "delete" || key === "backspace") action = state.removeSelection;
+      else if (key === "escape") action = state.clearSelection;
+      else if (key === "l" && event.shiftKey) action = autoLayout;
+
+      if (action) {
+        event.preventDefault();
+        action();
+      }
+    };
+
+    // Native clipboard events need no permission prompt.
+    const onCopy = (event: ClipboardEvent) => {
+      if (isElsewhere(event.target) || window.getSelection()?.toString()) return;
+      const text = store.getState().copy();
+      if (!text) return;
+      event.clipboardData?.setData("text/plain", text);
+      event.preventDefault();
+      if (event.type === "cut") store.getState().removeSelection();
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      if (isElsewhere(event.target)) return;
+      const text = event.clipboardData?.getData("text/plain");
+      if (text && store.getState().paste(text)) event.preventDefault();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCopy);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCopy);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [store, save, autoLayout]);
+}

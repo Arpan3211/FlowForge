@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { connectionSignature } from "./connections";
 import { exceedsDepth } from "./depth";
 import { findCycle } from "./graph";
 
@@ -74,6 +75,7 @@ export const workflowGraphSchema = z
   .superRefine((graph, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
     const keys = new Set<string>();
+    const connections = new Set<string>();
 
     for (const [id, node] of Object.entries(graph.nodes)) {
       if (node.id !== id) fail(`Node "${id}" is stored under the wrong id`);
@@ -88,6 +90,9 @@ export const workflowGraphSchema = z
       if (!Object.hasOwn(graph.nodes, edge.target)) {
         fail(`Edge "${id}" ends at a missing node`);
       }
+      const signature = connectionSignature(edge);
+      if (connections.has(signature)) fail(`Edge "${id}" duplicates another connection`);
+      connections.add(signature);
     }
     if (findCycle(graph)) fail("The connections form a loop");
   });

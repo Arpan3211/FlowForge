@@ -4,12 +4,12 @@ import { Download, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DeleteDialog } from "@/components/delete-dialog";
+import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { useRepository } from "@/data/repository-provider";
 import { stringifyRaw } from "@/domain/workflow/raw-json";
 import { downloadTextFile } from "@/lib/download";
-import { DeleteDialog } from "./delete-dialog";
-import { ListMessage } from "./list-states";
 
 /** Recovery for a workflow whose stored data fails validation. */
 export function DamagedWorkflow({ id, reason }: { id: string; reason: string }) {

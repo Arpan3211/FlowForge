@@ -7,6 +7,7 @@ import { copyName } from "@/domain/workflow/naming";
 import { MAX_FILE_BYTES, parseWorkflowFile, serializeWorkflow } from "@/domain/workflow/transfer";
 import type { WorkflowSummary } from "@/domain/workflow/types";
 import { downloadTextFile, toFileName } from "@/lib/download";
+import { nodeRegistry } from "@/nodes/registry";
 
 const message = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong.";
@@ -66,7 +67,7 @@ export function useWorkflowActions(refresh: () => Promise<void>) {
       importFile: (file: File) =>
         run(`Could not import ${file.name}`, async () => {
           if (file.size > MAX_FILE_BYTES) throw new Error("The file is larger than 5 MB.");
-          const result = parseWorkflowFile(await file.text());
+          const result = parseWorkflowFile(await file.text(), nodeRegistry);
           if (!result.ok) throw new Error(result.error);
           await repository.create(result.workflow);
           return `Imported “${result.workflow.name}”`;

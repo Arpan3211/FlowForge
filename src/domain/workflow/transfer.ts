@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { NodeCatalog } from "./catalog";
+import { findTypeProblem } from "./connections";
 import { workflowGraphSchema, workflowNameSchema } from "./schema";
 import type { WorkflowGraph } from "./types";
 
@@ -40,7 +42,7 @@ export function serializeWorkflow(
 }
 
 /** Treats the file as untrusted input. */
-export function parseWorkflowFile(text: string): ImportResult {
+export function parseWorkflowFile(text: string, catalog: NodeCatalog): ImportResult {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -65,5 +67,8 @@ export function parseWorkflowFile(text: string): ImportResult {
     const where = issue?.path.join(".") || "file";
     return { ok: false, error: `Invalid workflow (${where}): ${issue?.message}` };
   }
+  const problem = findTypeProblem(file.data.graph, catalog);
+  if (problem) return { ok: false, error: problem };
+
   return { ok: true, workflow: { name: file.data.name, graph: file.data.graph } };
 }

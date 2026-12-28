@@ -1,0 +1,179 @@
+import type { EdgeChange, NodeChange } from "@xyflow/react";
+import { createStore } from "zustand/vanilla";
+import type { NodeCatalog } from "@/domain/workflow/catalog";
+import { copySelection, preparePaste, readClipboard } from "@/domain/workflow/clipboard";
+import type { Command, Position } from "@/domain/workflow/commands";
+import { checkConnection, type NewConnection } from "@/domain/workflow/connections";
+import { createNode } from "@/domain/workflow/factory";
+import * as history from "@/domain/workflow/history";
+import { layoutGraph, type Size } from "@/domain/workflow/layout";
+import { edgeIdSchema } from "@/domain/workflow/schema";
+import type { EdgeId, NodeId, WorkflowGraph } from "@/domain/workflow/types";
+import type { NodeDefinition } from "@/nodes/definition";
+
+export interface EditorState extends history.History {
+  selectedNodes: ReadonlySet<NodeId>;
+  selectedEdges: ReadonlySet<EdgeId>;
+  /** Where nodes are while being dragged, before the move is committed. */
+  dragPositions: ReadonlyMap<string, Position>;
+  /** Rendered sizes reported by React Flow. */
+  sizes: ReadonlyMap<string, Size>;
+
+  run(command: Command, mergeKey?: string): void;
+  undo(): void;
+  redo(): void;
+  onNodesChange(changes: Iterable<NodeChange>): void;
+  onEdgesChange(changes: Iterable<EdgeChange>): void;
+  /** Returns why the connection was refused, or null when it was made. */
+  connect(connection: NewConnection): string | null;
+  addNode(definition: NodeDefinition, position: Position): void;
+  selectAll(): void;
+  clearSelection(): void;
+  removeSelection(): void;
+  copy(): string | null;
+  /** False when the text is not FlowForge nodes. */
+  paste(text: string): boolean;
+  autoLayout(): void;
+}
+
+interface Options {
+  graph: WorkflowGraph;
+  catalog: NodeCatalog;
+  createId?: () => string;
+}
+
+/** Returns the same set when nothing changes, so subscribers stay quiet. */
+function toggle<T>(set: ReadonlySet<T>, changes: [T, boolean][]): ReadonlySet<T> {
+  const effective = changes.filter(([id, selected]) => set.has(id) !== selected);
+  if (effective.length === 0) return set;
+  const next = new Set(set);
+  for (const [id, selected] of effective) {
+    if (selected) next.add(id);
+    else next.delete(id);
+  }
+  return next;
+}
+
+export function createEditorStore({
+  graph,
+  catalog,
+  createId = () => crypto.randomUUID(),
+}: Options) {
+  return createStore<EditorState>()((set, get) => {
+    const select = (nodes: ReadonlySet<NodeId>, edges: ReadonlySet<EdgeId>) => {
+      const state = get();
+      if (nodes === state.selectedNodes && edges === state.selectedEdges) return;
+      // A new selection ends the current merge group.
+      set({ ...history.seal(state), selectedNodes: nodes, selectedEdges: edges });
+    };
+    const run = (command: Command, mergeKey?: string) =>
+      set(history.execute(get(), command, mergeKey));
+
+    return {
+      ...history.createHistory(graph),
+      selectedNodes: new Set(),
+      selectedEdges: new Set(),
+      dragPositions: new Map(),
+      sizes: new Map(),
+
+      run,
+      undo: () => set(history.undo(get())),
+      redo: () => set(history.redo(get())),
+
+      onNodesChange(changes) {
+        const selection: [NodeId, boolean][] = [];
+        const dragged = new Map(get().dragPositions);
+        const moved: Record<NodeId, Position> = {};
+        let sizes: Map<string, Size> | null = null;
+        let dragChanged = false;
+        let fromDrag = false;
+
+        for (const change of changes) {
+          if (change.type === "select") {
+            selection.push([change.id as NodeId, change.selected]);
+          } else if (change.type === "dimensions" && change.dimensions) {
+            sizes ??= new Map(get().sizes);
+            sizes.set(change.id, change.dimensions);
+          } else if (change.type === "position") {
+            if (change.dragging && change.position) {
+              dragged.set(change.id, change.position);
+              dragChanged = true;
+            } else {
+              // A drag ending, or a keyboard nudge.
+              const position = change.position ?? dragged.get(change.id);
+              fromDrag = dragged.delete(change.id) || fromDrag;
+              dragChanged ||= fromDrag;
+              if (position) moved[change.id as NodeId] = position;
+            }
+          }
+        }
+
+        if (sizes) set({ sizes });
+        if (dragChanged) set({ dragPositions: dragged });
+        const ids = Object.keys(moved);
+        if (ids.length > 0) {
+          // Repeated arrow presses on one selection undo together.
+          const mergeKey = fromDrag ? undefined : `nudge:${ids.sort().join()}`;
+          run({ type: "moveNodes", positions: moved }, mergeKey);
+        }
+        select(toggle(get().selectedNodes, selection), get().selectedEdges);
+      },
+
+      onEdgesChange(changes) {
+        const selection: [EdgeId, boolean][] = [];
+        for (const change of changes) {
+          if (change.type === "select") selection.push([change.id as EdgeId, change.selected]);
+        }
+        select(get().selectedNodes, toggle(get().selectedEdges, selection));
+      },
+
+      connect(connection) {
+        const check = checkConnection(get().graph, catalog, connection);
+        if (!check.ok) return check.reason;
+        const edge = { ...connection, id: edgeIdSchema.parse(createId()) };
+        run({ type: "addElements", nodes: [], edges: [edge] });
+        return null;
+      },
+
+      addNode(definition, position) {
+        const node = createNode(get().graph, definition, position, createId);
+        run({ type: "addElements", nodes: [node], edges: [] });
+        select(new Set([node.id]), new Set());
+      },
+
+      selectAll() {
+        const { graph } = get();
+        select(
+          new Set(Object.keys(graph.nodes) as NodeId[]),
+          new Set(Object.keys(graph.edges) as EdgeId[]),
+        );
+      },
+
+      clearSelection: () => select(new Set(), new Set()),
+
+      removeSelection() {
+        const { selectedNodes, selectedEdges } = get();
+        run({ type: "removeElements", nodeIds: [...selectedNodes], edgeIds: [...selectedEdges] });
+        select(new Set(), new Set());
+      },
+
+      copy: () => copySelection(get().graph, get().selectedNodes),
+
+      paste(text) {
+        const fragment = readClipboard(text, catalog);
+        if (!fragment) return false;
+        const { nodes, edges } = preparePaste(get().graph, fragment, createId);
+        run({ type: "addElements", nodes, edges });
+        select(new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)));
+        return true;
+      },
+
+      autoLayout() {
+        const { graph, sizes } = get();
+        run({ type: "moveNodes", positions: layoutGraph(graph, sizes) });
+      },
+    };
+  });
+}
+
+export type EditorStore = ReturnType<typeof createEditorStore>;

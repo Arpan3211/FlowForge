@@ -1,6 +1,7 @@
-import { WorkflowPlaceholder } from "@/features/workflow-list/workflow-placeholder";
+import { Editor } from "@/features/editor/editor";
 
 export default async function WorkflowPage({ params }: PageProps<"/workflows/[id]">) {
   const { id } = await params;
-  return <WorkflowPlaceholder id={id} />;
+  // Keyed so that moving between workflows never reuses editor state.
+  return <Editor key={id} id={id} />;
 }

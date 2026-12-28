@@ -1,30 +1,30 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CorruptWorkflowError, WorkflowNotFoundError } from "@/data/repository";
 import { useRepository } from "@/data/repository-provider";
+import type { Workflow } from "@/domain/workflow/types";
 import { DamagedWorkflow } from "./damaged-workflow";
-import { ListMessage } from "./list-states";
+import { Workspace } from "./workspace";
 
 type State =
   | { status: "loading" }
-  | { status: "ready"; name: string }
+  | { status: "ready"; workflow: Workflow }
   | { status: "damaged"; reason: string }
   | { status: "missing" | "error" };
 
-/** Stands in for the editor until milestone 2. */
-export function WorkflowPlaceholder({ id }: { id: string }) {
+export function Editor({ id }: { id: string }) {
   const repository = useRepository();
   const [state, setState] = useState<State>({ status: "loading" });
 
   useEffect(() => {
     let active = true;
     repository.get(id).then(
-      ({ summary }) => active && setState({ status: "ready", name: summary.name }),
+      (workflow) => active && setState({ status: "ready", workflow }),
       (error: unknown) => {
         if (!active) return;
         if (error instanceof CorruptWorkflowError) {
@@ -39,22 +39,17 @@ export function WorkflowPlaceholder({ id }: { id: string }) {
     };
   }, [repository, id]);
 
+  if (state.status === "ready") return <Workspace workflow={state.workflow} />;
+
   return (
     <main className="mx-auto grid w-full max-w-3xl content-start gap-6 px-4 py-10">
       <Button asChild variant="ghost" className="justify-self-start">
-        <Link href="/">
-          <ArrowLeft /> All workflows
-        </Link>
+        <Link href="/">All workflows</Link>
       </Button>
-      {state.status === "loading" && <Skeleton className="h-24 w-full" />}
-      {state.status === "ready" && (
-        <>
-          <h1 className="text-2xl font-semibold tracking-tight">{state.name}</h1>
-          <ListMessage
-            title="The editor is not built yet"
-            description="The canvas arrives in milestone 2."
-          />
-        </>
+      {state.status === "loading" && (
+        <div role="status" aria-label="Loading workflow">
+          <Skeleton className="h-64 w-full" />
+        </div>
       )}
       {state.status === "damaged" && <DamagedWorkflow id={id} reason={state.reason} />}
       {state.status === "missing" && (

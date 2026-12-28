@@ -1,0 +1,78 @@
+import { z } from "zod";
+import type { NodeCatalog } from "./catalog";
+import { findTypeProblem } from "./connections";
+import { nextKey, usedKeys } from "./factory";
+import { edgeIdSchema, nodeIdSchema, workflowGraphSchema } from "./schema";
+import type { NodeId, WorkflowEdge, WorkflowGraph, WorkflowNode } from "./types";
+
+const FORMAT = "flowforge.clipboard";
+const PASTE_OFFSET = 40;
+const payloadSchema = z.object({ format: z.literal(FORMAT), graph: workflowGraphSchema });
+
+/** The chosen nodes and the connections between them, or null if none. */
+export function copySelection(graph: WorkflowGraph, ids: ReadonlySet<NodeId>): string | null {
+  const nodes = Object.values(graph.nodes).filter((node) => ids.has(node.id));
+  if (nodes.length === 0) return null;
+
+  const edges = Object.values(graph.edges).filter(
+    (edge) => ids.has(edge.source) && ids.has(edge.target),
+  );
+  return JSON.stringify({
+    format: FORMAT,
+    graph: {
+      nodes: Object.fromEntries(nodes.map((node) => [node.id, node])),
+      edges: Object.fromEntries(edges.map((edge) => [edge.id, edge])),
+    },
+  });
+}
+
+/** Clipboard text can come from anywhere, so it is validated like an import. */
+export function readClipboard(text: string, catalog: NodeCatalog): WorkflowGraph | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const payload = payloadSchema.safeParse(data);
+  if (!payload.success || findTypeProblem(payload.data.graph, catalog)) return null;
+  return payload.data.graph;
+}
+
+const spot = ({ x, y }: WorkflowNode["position"]) => `${x},${y}`;
+
+/** Fresh ids and keys, shifted so copies never sit exactly on other nodes. */
+export function preparePaste(
+  graph: WorkflowGraph,
+  fragment: WorkflowGraph,
+  createId: () => string,
+): { nodes: WorkflowNode[]; edges: WorkflowEdge[] } {
+  const originals = Object.values(fragment.nodes);
+  const occupied = new Set(Object.values(graph.nodes).map((node) => spot(node.position)));
+  const shifted = (node: WorkflowNode, offset: number) => ({
+    x: node.position.x + offset,
+    y: node.position.y + offset,
+  });
+  let offset = PASTE_OFFSET;
+  while (originals.some((node) => occupied.has(spot(shifted(node, offset))))) {
+    offset += PASTE_OFFSET;
+  }
+
+  const keys = usedKeys(graph);
+  const ids = new Map<NodeId, NodeId>();
+  const nodes = originals.map((node) => {
+    const id = nodeIdSchema.parse(createId());
+    const key = keys.has(node.key) ? nextKey(node.type, keys) : node.key;
+    keys.add(key);
+    ids.set(node.id, id);
+    return { ...node, id, key, position: shifted(node, offset) };
+  });
+
+  const edges = Object.values(fragment.edges).map((edge) => ({
+    ...edge,
+    id: edgeIdSchema.parse(createId()),
+    source: ids.get(edge.source)!,
+    target: ids.get(edge.target)!,
+  }));
+  return { nodes, edges };
+}

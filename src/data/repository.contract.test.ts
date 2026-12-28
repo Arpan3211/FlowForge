@@ -131,6 +131,15 @@ describe.each(implementations)("%s workflow repository", (_, make) => {
     expect((await repository.get(summary.id)).draft.revision).toBe(1);
   });
 
+  it("refuses to store the same connection twice", async () => {
+    const graph = graphOf(["a", "b"], [["a", "b"]]);
+    const [edge] = Object.values(graph.edges);
+    Object.assign(graph.edges, { again: { ...edge, id: "again" } });
+    const { summary } = await repository.create({ name: "Flow" });
+
+    await expect(repository.saveDraft(summary.id, 1, graph)).rejects.toThrow("duplicates");
+  });
+
   it("accepts an incomplete node config", async () => {
     const graph = graphOf(["a"]);
     Object.values(graph.nodes)[0]!.config = { url: "" };

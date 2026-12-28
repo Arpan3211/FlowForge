@@ -128,3 +128,9 @@
     @apply font-sans;
   }
 }
+/* React Flow follows the .dark class itself; only match its canvas to ours. */
+.react-flow {
+  --xy-background-color-default: var(--background);
+  --xy-edge-stroke-default: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+  --xy-edge-stroke-selected-default: var(--foreground);
+}

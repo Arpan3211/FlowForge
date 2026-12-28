@@ -29,7 +29,7 @@ canvas.
    JSON import and export). **Done.**
 2. Editor: palette drag, connect, block invalid links and cycles, multi-select,
    copy and paste, command-based undo and redo, auto-layout, autosave, keyboard
-   shortcuts.
+   shortcuts. **Done.**
 3. Config panel: forms generated from the registry, conditional fields, inline
    validation.
 4. Data mapping: drag an earlier node's output field into an input, expression
@@ -71,9 +71,10 @@ One Playwright test must cover build, publish, run and inspect.
 
 - `src/app/` routes only
 - `src/domain/` pure TypeScript
-- `src/nodes/` node definitions and registry (from milestone 2)
+- `src/nodes/` node definitions and registry
 - `src/data/` repository interface, Dexie and in-memory implementations
 - `src/features/` UI by feature
+- `src/components/` shared UI
 - `src/components/ui/` shadcn
 
 ## Decisions
@@ -97,21 +98,37 @@ Data and storage
 - Imported files and stored graphs are validated before use. Exports carry a
   format name and schema version.
 
-Planned design
+Editor
 
 - The domain graph is the source of truth. An adapter builds React Flow nodes,
-  reusing unchanged objects; each node subscribes to its own data by id.
+  reusing unchanged objects; each node reads its own data from the store by id.
 - Commands are plain data; `applyCommand` returns the new graph and the inverse.
-  A drag or a burst of typing is one undo step. History is capped at 100.
+  A drag is one undo step, as are repeated arrow-key moves of one selection.
+  History is capped at 100.
+- Duplicate connections (same source, port and target) and loops are refused by
+  the editor and by the graph schema, so also on save and import.
+- Import and paste also reject unknown node types and ports, via a `NodeCatalog`
+  passed into the domain.
+- To add a node type: one file in `src/nodes/` and one line in `registry.ts`.
+- Autosave is debounced with one write in flight. A revision conflict stops it.
+- Copy and paste use native clipboard events, so no permission is needed, and
+  clipboard text is validated like an imported file.
+- `onlyRenderVisibleElements` is off; see `docs/performance.md`.
+
+Planned design (not built yet)
+
+- Form fields (milestone 3) and simulators (milestone 6) join the node
+  definitions. Typing in a form will merge into one undo step.
 - A run is an event log. Live view, history and replay share one reducer.
 - The simulator takes an injected clock and an `AbortSignal`.
 - A node runs if any incoming edge is active once all are resolved; otherwise it
   is skipped. Independent branches run concurrently.
 - Expressions use our own parser and interpreter: own properties only, no
   prototype access, whitelisted functions, depth limit.
-- Expressions reference a node's `key`, never its name. Paste assigns new keys
-  and rewrites references among the pasted nodes.
+- Expressions reference a node's `key`, never its name. Paste already assigns
+  new keys; rewriting references among pasted nodes comes with milestone 4.
 - Forced failures are run options, not workflow config.
+- Keyboard way to connect nodes (milestone 8).
 - Editor is desktop-first. Light and dark themes follow the system. Manual
   Trigger and Webhook both count as the single trigger.
 
@@ -119,3 +136,5 @@ Tooling
 
 - npm. TypeScript 6.0 and ESLint 9, because the Next.js lint plugins do not yet
   support TypeScript 7 or ESLint 10.
+- If Vitest reports a missing Rolldown native binding after adding a package,
+  delete `node_modules` and `package-lock.json` and run `npm install`.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_CONFIG_DEPTH } from "./schema";
+import { nodeRegistry } from "@/nodes/registry";
 import { graphOf } from "./test-fixtures";
 import { parseWorkflowFile, serializeWorkflow } from "./transfer";
 
@@ -7,13 +8,13 @@ const workflow = { name: "Orders", graph: graphOf(["a", "b"], [["a", "b"]]) };
 const file = serializeWorkflow(workflow, "2026-01-01T00:00:00.000Z");
 const edit = (patch: object) => JSON.stringify({ ...JSON.parse(file), ...patch });
 const errorFor = (text: string) => {
-  const result = parseWorkflowFile(text);
+  const result = parseWorkflowFile(text, nodeRegistry);
   return result.ok ? null : result.error;
 };
 
 describe("workflow files", () => {
   it("round-trips a workflow", () => {
-    expect(parseWorkflowFile(file)).toEqual({ ok: true, workflow });
+    expect(parseWorkflowFile(file, nodeRegistry)).toEqual({ ok: true, workflow });
   });
 
   it("explains why a file is rejected", () => {
@@ -32,5 +33,15 @@ describe("workflow files", () => {
     expect(errorFor(nested(MAX_CONFIG_DEPTH))).toMatch(/nested more than/);
     // The config object itself is the first level.
     expect(errorFor(nested(MAX_CONFIG_DEPTH - 1))).toBeNull();
+  });
+
+  it("rejects duplicate connections and unknown node types", () => {
+    const data = JSON.parse(file);
+    data.graph.edges.again = { ...data.graph.edges["a-b"], id: "again" };
+    expect(errorFor(JSON.stringify(data))).toMatch(/duplicates another connection/);
+
+    const unknown = JSON.parse(file);
+    unknown.graph.nodes.a.type = "nonsense";
+    expect(errorFor(JSON.stringify(unknown))).toBe("Unknown node type “nonsense”.");
   });
 });
