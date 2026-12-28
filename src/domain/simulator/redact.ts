@@ -5,6 +5,16 @@ import type { Json } from "@/domain/workflow/types";
 const MIN_SECRET = 4;
 const SCHEME = /^(bearer|basic|token|apikey)\s+/i;
 
+/** An object or list written as JSON text, such as a mock response. */
+function parseContainer(text: string): Json | undefined {
+  if (!/^\s*[[{]/.test(text)) return undefined;
+  try {
+    return JSON.parse(text) as Json;
+  } catch {
+    return undefined;
+  }
+}
+
 const isRecord = (value: Json): value is Record<string, Json> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -34,29 +44,56 @@ export function createRedactor() {
   const text = (value: string) =>
     ordered.reduce((result, secret) => result.split(secret).join(MASK), value);
 
-  /** Sensitive header entries and `headers` objects are masked by name too. */
-  function redact(value: Json): Json {
-    if (typeof value === "string") return text(value);
-    if (typeof value === "number") return secrets.has(String(value)) ? MASK : value;
-    if (Array.isArray(value)) return value.map(redact);
-    if (!isRecord(value)) return value;
+  /** Whether a value under a sensitive name has anything in it to hide. */
+  const hides = (value: Json) => value !== null && value !== "" && typeof value !== "boolean";
 
-    const entries = Object.entries(value).map(([key, child]): [string, Json] => {
-      if (key === "value" && isSensitiveEntry(value) && child !== "") return [key, MASK];
-      if (key.toLowerCase() === "headers" && isRecord(child)) {
-        const headers = Object.entries(child).map(([name, header]): [string, Json] => {
-          if (!isSensitiveHeader(name)) return [name, redact(header)];
-          add(header);
-          return [name, MASK];
-        });
-        return [key, Object.fromEntries(headers)];
+  /**
+   * Notes every value found under a sensitive name, at any depth, including
+   * inside JSON text. Run before masking, so that a copy appearing earlier in
+   * the same data is caught too.
+   */
+  function collect(value: Json): void {
+    if (typeof value === "string") {
+      const parsed = parseContainer(value);
+      if (parsed !== undefined) collect(parsed);
+    } else if (Array.isArray(value)) value.forEach(collect);
+    else if (isRecord(value)) {
+      for (const [key, child] of Object.entries(value)) {
+        const named = isSensitiveHeader(key) || (key === "value" && isSensitiveEntry(value));
+        if (named) addSecret(child);
+        else collect(child);
       }
-      return [key, redact(child)];
-    });
-    return Object.fromEntries(entries);
+    }
   }
 
-  return { add, redact, redactText: text };
+  /** Templates are not values; what they resolve to is noted when it appears. */
+  function addSecret(value: Json): void {
+    if (typeof value === "string" && value.includes("{{")) return;
+    if (typeof value === "boolean") return;
+    add(value);
+  }
+
+  function mask(value: Json): Json {
+    if (typeof value === "string") return text(value);
+    if (typeof value === "number") return secrets.has(String(value)) ? MASK : value;
+    if (Array.isArray(value)) return value.map(mask);
+    if (!isRecord(value)) return value;
+
+    return Object.fromEntries(
+      Object.entries(value).map(([key, child]): [string, Json] => {
+        const named = isSensitiveHeader(key) || (key === "value" && isSensitiveEntry(value));
+        return [key, named && hides(child) ? MASK : mask(child)];
+      }),
+    );
+  }
+
+  /** Returns a masked copy; the value itself is never changed. */
+  function redact(value: Json): Json {
+    collect(value);
+    return mask(value);
+  }
+
+  return { add, collect, redact, redactText: text };
 }
 
 export type Redactor = ReturnType<typeof createRedactor>;

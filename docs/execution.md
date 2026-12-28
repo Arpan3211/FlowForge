@@ -92,7 +92,11 @@ A trigger's input is `{}`.
 
 The engine masks before an event is emitted, so secrets never reach a log.
 
-- Header entries and `headers` objects are masked by name.
+- Any field whose name looks secret (token, password, secret, apiKey,
+  authorization, cookie and similar) is masked at any depth, in objects, header
+  rows and JSON text.
+- Masking is applied to the copy that is logged. The running workflow keeps the
+  real values.
 - Their values are masked wherever else they appear, including inside longer
   text and error messages.
 - Before the run, expressions in sensitive headers are traced back through the
@@ -101,4 +105,4 @@ The engine masks before an event is emitted, so secrets never reach a log.
 Limits: values shorter than 4 characters are not searched for. A value that some
 other node transforms (upper-cased, say) on a path that does not feed the header
 is not recognised. A secret under an ordinary name that never reaches a sensitive
-header is not masked.
+header is not masked. Masking is best-effort, and the UI says so.

@@ -111,27 +111,9 @@ export function runWorkflow(options: RunOptions): Promise<RunStatus> {
   /** Secrets that are already known from the settings. */
   function protectSettings() {
     for (const node of nodes) {
+      // Sensitive headers, and sensitive names inside mock JSON.
+      redactor.collect(node.config);
       const info = catalog.get(node.type);
-      for (const key of info?.headerKeys ?? []) {
-        const rows = node.config[key];
-        if (!Array.isArray(rows)) continue;
-        for (const row of rows) {
-          if (!isSensitiveEntry(row)) continue;
-          const { value } = row as { value?: Json };
-          if (typeof value === "string" && !value.includes("{{")) redactor.add(value);
-        }
-      }
-      // Mock responses are JSON text; redacting them notes any headers inside,
-      // so that the snapshot masks them too.
-      for (const key of info?.literalKeys ?? []) {
-        const text = node.config[key];
-        if (typeof text !== "string") continue;
-        try {
-          redactor.redact(JSON.parse(text) as Json);
-        } catch {
-          // Not JSON: it holds no headers to find.
-        }
-      }
       // Outputs that depend only on settings, such as a webhook's payload.
       if (tainted.has(node.id) && info?.sample) {
         protect(node.id, info.sample(configOf(node), () => null));

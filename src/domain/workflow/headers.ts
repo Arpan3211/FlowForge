@@ -2,7 +2,7 @@ import type { NodeCatalog } from "./catalog";
 import type { WorkflowGraph, WorkflowNode } from "./types";
 
 const SENSITIVE =
-  /authorization|authentication|cookie|token|secret|passw(or)?d|api[-_]?key|credential|session|signature|^(x-)?auth$/i;
+  /authorization|authentication|cookie|token|secret|passw(or)?d|passphrase|^pwd$|api[-_]?key|private[-_]?key|credential|session|signature|^(x-)?auth$/i;
 
 export const MASK = "••••••••";
 

@@ -140,4 +140,30 @@ describe("secrets never reach the run log", () => {
     expect(status).toBe("failed");
     expect(log).not.toContain("erroring-secret-3");
   });
+
+  it("masks by field name at any depth, while the run uses the real values", async () => {
+    const payload = {
+      message: "copy: named-secret-4",
+      user: { password: "named-secret-4", profile: [{ apiKey: "named-secret-5" }] },
+      cookie: 987654,
+      pin: { secret: "42" },
+      hasToken: false,
+    };
+    const { log, status, succeeded } = await run(
+      chain(
+        ["webhook", { samplePayload: JSON.stringify(payload) }],
+        ["condition", { left: "{{ nodes.webhook_1.user.password }}", right: "named-secret-4" }],
+        ["transform", { fields: [{ name: "size", value: "{{ length(nodes.webhook_1.user.password) }}" }] }],
+        ["email", { to: "ada@example.com", subject: "{{ nodes.webhook_1.user.profile[0].apiKey }}" }],
+      ),
+    );
+
+    expect(status).toBe("succeeded");
+    // The workflow itself saw the real password.
+    expect(succeeded[1]?.output).toEqual({ result: true });
+    expect(succeeded[2]?.output).toEqual({ size: 14 });
+    for (const secret of ["named-secret-4", "named-secret-5", "987654", '"42"']) {
+      expect(log).not.toContain(secret);
+    }
+  });
 });

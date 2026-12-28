@@ -103,6 +103,10 @@ export function RunDialog({ workflowId, disabled, onStart }: Props) {
             Nothing is sent. HTTP, Email and Webhook nodes return your mock responses.
           </DialogDescription>
         </DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          Run results mask values that look secret, but only on a best-effort basis. Do not use real
+          secrets.
+        </p>
         <form className="grid gap-4" onSubmit={submit}>
           <label className="grid gap-1 text-sm">
             What to run
