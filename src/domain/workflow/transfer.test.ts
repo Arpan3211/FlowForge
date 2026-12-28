@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_CONFIG_DEPTH } from "./schema";
 import { graphOf } from "./test-fixtures";
 import { parseWorkflowFile, serializeWorkflow } from "./transfer";
 
@@ -21,5 +22,15 @@ describe("workflow files", () => {
     expect(errorFor(edit({ schemaVersion: 2 }))).toMatch(/newer version/);
     expect(errorFor(edit({ name: "  " }))).toBe("Invalid workflow (name): Enter a name");
     expect(errorFor(edit({ graph: { nodes: 1, edges: {} } }))).toMatch(/graph\.nodes/);
+  });
+
+  it("rejects over-nested config with a clear message instead of crashing", () => {
+    const nested = (depth: number) =>
+      file.replace('"config": {}', `"config": {"d": ${"[".repeat(depth)}${"]".repeat(depth)}}`);
+
+    expect(errorFor(nested(100_000))).toMatch(/nested more than 32 levels/);
+    expect(errorFor(nested(MAX_CONFIG_DEPTH))).toMatch(/nested more than/);
+    // The config object itself is the first level.
+    expect(errorFor(nested(MAX_CONFIG_DEPTH - 1))).toBeNull();
   });
 });

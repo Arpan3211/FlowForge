@@ -42,8 +42,14 @@ export const WorkflowRow = memo(function WorkflowRow({ workflow, onAction }: Pro
           {name}
         </Link>
         <p className="text-sm text-muted-foreground">
-          {nodeCount === 1 ? "1 node" : `${nodeCount} nodes`} · Updated{" "}
-          <time dateTime={updatedAt}>{dateFormat.format(new Date(updatedAt))}</time>
+          {workflow.damaged ? (
+            <span className="text-destructive">Saved data is damaged</span>
+          ) : (
+            <>
+              {nodeCount === 1 ? "1 node" : `${nodeCount} nodes`} · Updated{" "}
+              <time dateTime={updatedAt}>{dateFormat.format(new Date(updatedAt))}</time>
+            </>
+          )}
         </p>
       </div>
       <DropdownMenu>

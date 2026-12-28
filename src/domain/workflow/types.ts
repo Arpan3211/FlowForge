@@ -1,11 +1,13 @@
 import type { z } from "zod";
 import type {
+  draftSchema,
   edgeIdSchema,
   executionPolicySchema,
   nodeIdSchema,
   workflowEdgeSchema,
   workflowGraphSchema,
   workflowNodeSchema,
+  workflowSummarySchema,
 } from "./schema";
 
 export type NodeId = z.infer<typeof nodeIdSchema>;
@@ -15,21 +17,13 @@ export type WorkflowNode = z.infer<typeof workflowNodeSchema>;
 export type WorkflowEdge = z.infer<typeof workflowEdgeSchema>;
 export type WorkflowGraph = z.infer<typeof workflowGraphSchema>;
 
-/** Everything the list needs, so listing never loads graphs. */
-export interface WorkflowSummary {
-  id: string;
-  name: string;
-  nodeCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
+export type Draft = z.infer<typeof draftSchema>;
 
-export interface Draft {
-  workflowId: string;
-  /** Increases on every save; used to detect conflicting writers. */
-  revision: number;
-  graph: WorkflowGraph;
-}
+/** Everything the list needs, so listing never loads graphs. */
+export type WorkflowSummary = z.infer<typeof workflowSummarySchema> & {
+  /** Set by `list()` when the stored summary cannot be read. */
+  damaged?: boolean;
+};
 
 export interface Workflow {
   summary: WorkflowSummary;

@@ -85,8 +85,14 @@ Data and storage
 - Graphs hold `nodes` and `edges` as records keyed by id, not React Flow arrays.
 - The graph schema enforces structure (ids, unique keys, existing endpoints, no
   cycles). A node's `config` may be invalid in a draft.
+- Read the relevant docs in `node_modules/next/dist/docs/` before Next.js work.
 - Summaries and drafts are separate tables, so listing never loads graphs.
 - `saveDraft` takes the expected revision and refuses stale writes.
+- Writes and reads use the same structural schema, so a store never holds a
+  graph that `get()` cannot read. Incomplete node config is allowed.
+- Node config may nest at most 32 levels; the check is iterative.
+- A damaged record never breaks the app: `list()` flags it, and the workflow page
+  offers a raw download (`getRaw`) and delete.
 - `repository.contract.test.ts` must pass for every repository implementation.
 - Imported files and stored graphs are validated before use. Exports carry a
   format name and schema version.

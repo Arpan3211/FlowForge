@@ -10,9 +10,12 @@ export interface NewWorkflow {
  * objects, so an HTTP implementation can replace IndexedDB.
  */
 export interface WorkflowRepository {
-  /** Most recently updated first. */
+  /** Most recently updated first. Never fails because of one bad record. */
   list(): Promise<WorkflowSummary[]>;
+  /** Fails with CorruptWorkflowError if the stored data cannot be read. */
   get(id: string): Promise<Workflow>;
+  /** Stored data exactly as it is, unvalidated, so damaged work can be rescued. */
+  getRaw(id: string): Promise<unknown>;
   create(input: NewWorkflow): Promise<Workflow>;
   rename(id: string, name: string): Promise<void>;
   delete(id: string): Promise<void>;
@@ -31,6 +34,24 @@ export class RevisionConflictError extends Error {
   override name = "RevisionConflictError";
   constructor(readonly workflowId: string) {
     super("This workflow was changed somewhere else.");
+  }
+}
+
+export class CorruptWorkflowError extends Error {
+  override name = "CorruptWorkflowError";
+  constructor(
+    readonly workflowId: string,
+    readonly reason: string,
+  ) {
+    super("This workflow’s saved data is damaged. Open it to download the data or delete it.");
+  }
+}
+
+/** A write was refused because get() could not have read it back. */
+export class InvalidGraphError extends Error {
+  override name = "InvalidGraphError";
+  constructor(reason: string) {
+    super(`The workflow was not saved: ${reason}`);
   }
 }
 

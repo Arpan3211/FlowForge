@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { exceedsDepth } from "./depth";
 import { findCycle } from "./graph";
 
 /** Names that would reach Object.prototype if used as a property name. */
@@ -29,6 +30,21 @@ export const executionPolicySchema = z.object({
   backoffMs: z.int().min(0).max(60_000),
 });
 
+export const MAX_CONFIG_DEPTH = 32;
+
+/** The depth check runs first: z.json() is recursive and would overflow. */
+const configSchema = z
+  .unknown()
+  .superRefine((value, ctx) => {
+    if (exceedsDepth(value, MAX_CONFIG_DEPTH)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Config is nested more than ${MAX_CONFIG_DEPTH} levels deep`,
+      });
+    }
+  })
+  .pipe(z.record(z.string(), z.json()));
+
 export const workflowNodeSchema = z.object({
   id: nodeIdSchema,
   /** Looked up in the node registry. */
@@ -38,7 +54,7 @@ export const workflowNodeSchema = z.object({
   name: z.string().min(1).max(100),
   position: z.object({ x: z.number(), y: z.number() }),
   /** Validated per node type. A draft may hold an invalid config. */
-  config: z.record(z.string(), z.json()),
+  config: configSchema,
   policy: executionPolicySchema,
 });
 
@@ -75,3 +91,18 @@ export const workflowGraphSchema = z
     }
     if (findCycle(graph)) fail("The connections form a loop");
   });
+
+export const workflowSummarySchema = z.object({
+  id: z.string().min(1),
+  name: workflowNameSchema,
+  nodeCount: z.int().min(0),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const draftSchema = z.object({
+  workflowId: z.string().min(1),
+  /** Increases on every save; used to detect conflicting writers. */
+  revision: z.int().min(1),
+  graph: workflowGraphSchema,
+});

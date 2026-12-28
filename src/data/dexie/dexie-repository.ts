@@ -1,6 +1,6 @@
-import { workflowGraphSchema, workflowNameSchema } from "@/domain/workflow/schema";
+import { workflowNameSchema } from "@/domain/workflow/schema";
 import type { Draft, Workflow, WorkflowGraph, WorkflowSummary } from "@/domain/workflow/types";
-import { newWorkflow } from "../records";
+import { checkGraph, newestFirst, newWorkflow, readSummary, readWorkflow } from "../records";
 import {
   RevisionConflictError,
   WorkflowNotFoundError,
@@ -16,20 +16,21 @@ export class DexieWorkflowRepository implements WorkflowRepository {
     private readonly options: RepositoryOptions = {},
   ) {}
 
-  list(): Promise<WorkflowSummary[]> {
-    return this.db.workflows.orderBy("updatedAt").reverse().toArray();
+  async list(): Promise<WorkflowSummary[]> {
+    // Not orderBy("updatedAt"): an index silently omits rows that lack the field.
+    const rows = await this.db.workflows.toArray();
+    return rows.map(readSummary).sort(newestFirst);
   }
 
   async get(id: string): Promise<Workflow> {
-    const [summary, draft] = await this.db.transaction(
-      "r",
-      this.db.workflows,
-      this.db.drafts,
-      () => Promise.all([this.db.workflows.get(id), this.db.drafts.get(id)]),
-    );
-    if (!summary || !draft) throw new WorkflowNotFoundError(id);
-    // Stored data can be stale or hand-edited, so check it before use.
-    return { summary, draft: { ...draft, graph: workflowGraphSchema.parse(draft.graph) } };
+    const { summary, draft } = await this.read(id);
+    return readWorkflow(id, summary, draft);
+  }
+
+  async getRaw(id: string): Promise<unknown> {
+    const record = await this.read(id);
+    if (!record.summary && !record.draft) throw new WorkflowNotFoundError(id);
+    return record;
   }
 
   async create(input: NewWorkflow): Promise<Workflow> {
@@ -63,14 +64,22 @@ export class DexieWorkflowRepository implements WorkflowRepository {
       if (!current) throw new WorkflowNotFoundError(id);
       if (current.revision !== expectedRevision) throw new RevisionConflictError(id);
 
-      const draft: Draft = { workflowId: id, revision: expectedRevision + 1, graph };
+      const checked = checkGraph(graph);
+      const draft: Draft = { workflowId: id, revision: expectedRevision + 1, graph: checked };
       await this.db.drafts.put(draft);
       await this.db.workflows.update(id, {
-        nodeCount: Object.keys(graph.nodes).length,
+        nodeCount: Object.keys(checked.nodes).length,
         updatedAt: this.timestamp(),
       });
       return draft;
     });
+  }
+
+  private read(id: string) {
+    return this.db.transaction("r", this.db.workflows, this.db.drafts, async () => ({
+      summary: await this.db.workflows.get(id),
+      draft: await this.db.drafts.get(id),
+    }));
   }
 
   private timestamp(): string {

@@ -5,13 +5,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WorkflowNotFoundError } from "@/data/repository";
+import { CorruptWorkflowError, WorkflowNotFoundError } from "@/data/repository";
 import { useRepository } from "@/data/repository-provider";
+import { DamagedWorkflow } from "./damaged-workflow";
 import { ListMessage } from "./list-states";
 
 type State =
   | { status: "loading" }
   | { status: "ready"; name: string }
+  | { status: "damaged"; reason: string }
   | { status: "missing" | "error" };
 
 /** Stands in for the editor until milestone 2. */
@@ -24,8 +26,12 @@ export function WorkflowPlaceholder({ id }: { id: string }) {
     repository.get(id).then(
       ({ summary }) => active && setState({ status: "ready", name: summary.name }),
       (error: unknown) => {
-        const status = error instanceof WorkflowNotFoundError ? "missing" : "error";
-        if (active) setState({ status });
+        if (!active) return;
+        if (error instanceof CorruptWorkflowError) {
+          setState({ status: "damaged", reason: error.reason });
+        } else {
+          setState({ status: error instanceof WorkflowNotFoundError ? "missing" : "error" });
+        }
       },
     );
     return () => {
@@ -50,13 +56,14 @@ export function WorkflowPlaceholder({ id }: { id: string }) {
           />
         </>
       )}
+      {state.status === "damaged" && <DamagedWorkflow id={id} reason={state.reason} />}
       {state.status === "missing" && (
         <ListMessage title="Workflow not found" description="It may have been deleted." />
       )}
       {state.status === "error" && (
         <ListMessage
           title="Could not open this workflow"
-          description="Its saved data could not be read."
+          description="Browser storage could not be reached."
         />
       )}
     </main>

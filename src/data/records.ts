@@ -1,22 +1,84 @@
-import { workflowNameSchema } from "@/domain/workflow/schema";
-import { emptyGraph, type Workflow } from "@/domain/workflow/types";
-import type { NewWorkflow, RepositoryOptions } from "./repository";
+import {
+  draftSchema,
+  workflowGraphSchema,
+  workflowNameSchema,
+  workflowSummarySchema,
+} from "@/domain/workflow/schema";
+import {
+  emptyGraph,
+  type Workflow,
+  type WorkflowGraph,
+  type WorkflowSummary,
+} from "@/domain/workflow/types";
+import {
+  CorruptWorkflowError,
+  InvalidGraphError,
+  WorkflowNotFoundError,
+  type NewWorkflow,
+  type RepositoryOptions,
+} from "./repository";
 
-/** Builds the stored records for a new workflow, shared by every local store. */
+// The read and write rules shared by every local store.
+
+const firstIssue = (error: { issues: { path: PropertyKey[]; message: string }[] }) => {
+  const issue = error.issues[0];
+  return `${issue?.path.map(String).join(".") || "data"}: ${issue?.message}`;
+};
+
+/** Every write goes through this, using the same schema as reads. */
+export function checkGraph(graph: WorkflowGraph): WorkflowGraph {
+  const result = workflowGraphSchema.safeParse(graph);
+  if (!result.success) throw new InvalidGraphError(firstIssue(result.error));
+  return result.data;
+}
+
+export function readWorkflow(id: string, summary: unknown, draft: unknown): Workflow {
+  if (summary === undefined && draft === undefined) throw new WorkflowNotFoundError(id);
+
+  const parsedSummary = workflowSummarySchema.safeParse(summary);
+  if (!parsedSummary.success) {
+    throw new CorruptWorkflowError(id, firstIssue(parsedSummary.error));
+  }
+  const parsedDraft = draftSchema.safeParse(draft);
+  if (!parsedDraft.success) throw new CorruptWorkflowError(id, firstIssue(parsedDraft.error));
+
+  return { summary: parsedSummary.data, draft: parsedDraft.data };
+}
+
+/** A bad row is still listed, so it can be opened and removed. */
+export function readSummary(row: { id: string; name?: unknown }): WorkflowSummary {
+  const result = workflowSummarySchema.safeParse(row);
+  if (result.success) return result.data;
+
+  const epoch = new Date(0).toISOString();
+  return {
+    id: row.id,
+    name: typeof row.name === "string" && row.name ? row.name : "Unreadable workflow",
+    nodeCount: 0,
+    createdAt: epoch,
+    updatedAt: epoch,
+    damaged: true,
+  };
+}
+
+export const newestFirst = (a: WorkflowSummary, b: WorkflowSummary) =>
+  b.updatedAt.localeCompare(a.updatedAt);
+
 export function newWorkflow(
   { name, graph = emptyGraph() }: NewWorkflow,
   { now = () => new Date(), createId = () => crypto.randomUUID() }: RepositoryOptions,
 ): Workflow {
   const id = createId();
   const timestamp = now().toISOString();
+  const checked = checkGraph(graph);
   return {
     summary: {
       id,
       name: workflowNameSchema.parse(name),
-      nodeCount: Object.keys(graph.nodes).length,
+      nodeCount: Object.keys(checked.nodes).length,
       createdAt: timestamp,
       updatedAt: timestamp,
     },
-    draft: { workflowId: id, revision: 1, graph },
+    draft: { workflowId: id, revision: 1, graph: checked },
   };
 }
