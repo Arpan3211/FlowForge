@@ -1,3 +1,4 @@
+import type { RunMeta, RunRecord, StoredStatus } from "@/domain/simulator/history";
 import type {
   Draft,
   Version,
@@ -12,11 +13,33 @@ export interface NewWorkflow {
   graph?: WorkflowGraph;
 }
 
+/** Run logs, already masked by the simulator. */
+export interface RunHistory {
+  /**
+   * Adds or replaces a run, then deletes the oldest ones beyond the limits.
+   * False when this run alone is too large to keep.
+   */
+  saveRun(record: Omit<RunRecord, "size">): Promise<boolean>;
+  /** Newest first, without events. Unreadable entries are left out. */
+  listRuns(workflowId: string): Promise<RunMeta[]>;
+  getRun(workflowId: string, runId: string): Promise<RunRecord>;
+  setRunStatus(workflowId: string, runId: string, status: StoredStatus): Promise<void>;
+  deleteRun(workflowId: string, runId: string): Promise<void>;
+  deleteRuns(workflowId: string): Promise<void>;
+}
+
+export class RunNotFoundError extends Error {
+  override name = "RunNotFoundError";
+  constructor() {
+    super("This run cannot be read.");
+  }
+}
+
 /**
  * The only way the UI reaches storage. Everything is async and returns domain
  * objects, so an HTTP implementation can replace IndexedDB.
  */
-export interface WorkflowRepository {
+export interface WorkflowRepository extends RunHistory {
   /** Most recently updated first. Never fails because of one bad record. */
   list(): Promise<WorkflowSummary[]>;
   /** Fails with CorruptWorkflowError if the stored data cannot be read. */

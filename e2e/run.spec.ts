@@ -24,6 +24,9 @@ async function run(page: Page, choose?: () => Promise<unknown>) {
   await page.getByRole("button", { name: "Start run" }).click();
 }
 
+/** Starting a run shows it; the settings are in the editor. */
+const edit = (page: Page) => page.getByRole("button", { name: "Back to editing" }).click();
+
 test("runs the draft and a published version, and cancels", async ({ page }) => {
   const external: string[] = [];
   page.on("request", (request) => {
@@ -36,10 +39,12 @@ test("runs the draft and a published version, and cancels", async ({ page }) => 
   await run(page);
   await expect(status).toContainText("Draft run succeeded: 2 succeeded");
 
+  await edit(page);
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Published version 1")).toBeVisible();
 
   // The draft now waits; version 1 still does not.
+  await page.locator(".react-flow__node").last().click();
   await panel.getByLabel("Wait (milliseconds)").fill("20000");
   await run(page);
   await expect(status).toContainText("Draft run in progress");

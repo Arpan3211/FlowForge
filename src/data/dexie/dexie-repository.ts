@@ -12,11 +12,20 @@ import {
   newestFirst,
   newVersion,
   newWorkflow,
+  readRun,
+  readRunList,
   readSummary,
   readVersion,
   readWorkflow,
+  toStoredRun,
   versionEntries,
 } from "../records";
+import {
+  runsToPrune,
+  type RunMeta,
+  type RunRecord,
+  type StoredStatus,
+} from "@/domain/simulator/history";
 import {
   RevisionConflictError,
   WorkflowNotFoundError,
@@ -67,11 +76,13 @@ export class DexieWorkflowRepository implements WorkflowRepository {
   }
 
   async delete(id: string): Promise<void> {
-    const { workflows, drafts, versions } = this.db;
-    await this.db.transaction("rw", workflows, drafts, versions, async () => {
+    const { workflows, drafts, versions, runs, runLogs } = this.db;
+    await this.db.transaction("rw", [workflows, drafts, versions, runs, runLogs], async () => {
       await workflows.delete(id);
       await drafts.delete(id);
-      await versions.where("workflowId").equals(id).delete();
+      for (const table of [versions, runs, runLogs]) {
+        await table.where("workflowId").equals(id).delete();
+      }
     });
   }
 
@@ -113,6 +124,57 @@ export class DexieWorkflowRepository implements WorkflowRepository {
 
   async getVersion(id: string, version: number): Promise<Version> {
     return readVersion(id, await this.db.versions.get([id, version]));
+  }
+
+  saveRun(record: Omit<RunRecord, "size">): Promise<boolean> {
+    const { runs, runLogs } = this.db;
+    return this.db.transaction("rw", runs, runLogs, async () => {
+      const stored = toStoredRun(record);
+      const { workflowId, id } = record;
+      if (!stored) {
+        await runs.delete([workflowId, id]);
+        await runLogs.delete([workflowId, id]);
+        return false;
+      }
+      await runs.put(stored.meta);
+      await runLogs.put({ workflowId, id, events: stored.events });
+
+      const all = await runs.where("workflowId").equals(workflowId).toArray();
+      const doomed = runsToPrune(all).map((old): [string, string] => [workflowId, old]);
+      await runs.bulkDelete(doomed);
+      await runLogs.bulkDelete(doomed);
+      return true;
+    });
+  }
+
+  async listRuns(workflowId: string): Promise<RunMeta[]> {
+    return readRunList(await this.db.runs.where("workflowId").equals(workflowId).toArray());
+  }
+
+  async getRun(workflowId: string, runId: string): Promise<RunRecord> {
+    const meta = await this.db.runs.get([workflowId, runId]);
+    const log = await this.db.runLogs.get([workflowId, runId]);
+    return readRun(meta, log?.events);
+  }
+
+  async setRunStatus(workflowId: string, runId: string, status: StoredStatus): Promise<void> {
+    await this.db.runs.update([workflowId, runId], { status });
+  }
+
+  async deleteRun(workflowId: string, runId: string): Promise<void> {
+    const { runs, runLogs } = this.db;
+    await this.db.transaction("rw", runs, runLogs, async () => {
+      await runs.delete([workflowId, runId]);
+      await runLogs.delete([workflowId, runId]);
+    });
+  }
+
+  async deleteRuns(workflowId: string): Promise<void> {
+    const { runs, runLogs } = this.db;
+    await this.db.transaction("rw", runs, runLogs, async () => {
+      await runs.where("workflowId").equals(workflowId).delete();
+      await runLogs.where("workflowId").equals(workflowId).delete();
+    });
   }
 
   private versionRows(id: string) {

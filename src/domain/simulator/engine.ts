@@ -6,6 +6,7 @@ import { isSensitiveEntry } from "@/domain/workflow/headers";
 import type { Json, NodeId, WorkflowEdge, WorkflowGraph, WorkflowNode } from "@/domain/workflow/types";
 import { withoutSamples } from "@/domain/workflow/versions";
 import { createRedactor } from "./redact";
+import type { Reuse } from "./retry";
 import { taintedOutputs, valueAt } from "./taint";
 import {
   RunFailure,
@@ -34,6 +35,13 @@ export interface RunOptions {
   emit: (event: RunEvent) => void;
   forced?: ReadonlyMap<NodeId, ForcedFailure>;
   timeoutMs?: number;
+  /** Results from an earlier run of this graph, for retry. */
+  reuse?: ReadonlyMap<NodeId, Reuse>;
+  /**
+   * Receives each real output, for retrying within this session. Events carry
+   * masked copies; this must never be stored or shown.
+   */
+  remember?: (id: NodeId, result: Reuse) => void;
 }
 
 interface NodeState {
@@ -210,6 +218,10 @@ export function runWorkflow(options: RunOptions): Promise<RunStatus> {
         state.outcome = "succeeded";
         state.output = result.output;
         state.port = result.port;
+        options.remember?.(node.id, {
+          output: result.output,
+          ...(result.port !== undefined && { port: result.port }),
+        });
         protect(node.id, result.output);
         log({
           type: "nodeSucceeded",
@@ -324,6 +336,11 @@ export function runWorkflow(options: RunOptions): Promise<RunStatus> {
   return new Promise((resolve) => {
     finish = resolve;
     protectSettings();
+    // Before anything is logged, so that no earlier event carries a copy.
+    for (const [id, result] of options.reuse ?? []) {
+      redactor.collect(result.output);
+      protect(id, result.output);
+    }
     const snapshot = withoutSamples(graph);
     log({
       type: "runStarted",
@@ -349,6 +366,17 @@ export function runWorkflow(options: RunOptions): Promise<RunStatus> {
     const reached = new Set(triggers.map((node) => node.id));
     for (const id of reached) for (const edge of outgoing.get(id) ?? []) reached.add(edge.target);
     for (const node of nodes) if (!reached.has(node.id)) skip(node.id, "unreachable");
+    for (const [id, result] of options.reuse ?? []) {
+      if (!reached.has(id)) continue;
+      Object.assign(stateOf(id), { outcome: "succeeded", ...result });
+      options.remember?.(id, result);
+      log({
+        type: "nodeReused",
+        nodeId: id,
+        output: safe(result.output),
+        ...(result.port !== undefined && { port: result.port }),
+      });
+    }
     advance([...reached]);
   });
 }

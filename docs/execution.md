@@ -1,13 +1,13 @@
 # Execution semantics
 
-Binding design for the simulator (`src/domain/simulator/`, built and tested) and
-for replay (milestone 7, not built).
+Binding design for the simulator and for replay, history and retry
+(`src/domain/simulator/`). All of it is built and tested.
 
 ## Events
 
 A run is only its event log: `runStarted` (source and graph snapshot),
 `nodeStarted`, `attemptStarted`, `attemptFailed`, `nodeSucceeded`, `nodeFailed`,
-`nodeSkipped`, `nodeCancelled`, `runFinished`. Each has a sequence number and a
+`nodeReused`, `nodeSkipped`, `nodeCancelled`, `runFinished`. Each has a sequence number and a
 time from the injected clock.
 
 ## Source
@@ -83,10 +83,31 @@ A trigger's input is `{}`.
 
 ## Replay
 
-- The reducer returns the same object for every node an event does not touch.
-- State is checkpointed every N events. Scrubbing to position `i` starts from the
-  nearest checkpoint at or before `i`, never from the beginning.
-- Stepping forward applies only the new events to the current state.
+Live view, history and replay all read one run log (`run-log.ts`).
+
+- Each event is reduced once, when it arrives. A node an event does not touch
+  keeps the same state object, however a position was reached.
+- State is checkpointed every 100 events. Moving to position `i` starts from the
+  nearest checkpoint at or before `i`, or from the last position if closer.
+
+## History
+
+- Runs are stored in IndexedDB: 20 per workflow and about 5 MB. The oldest are
+  removed first; a running one never is. A run larger than the limit is not kept.
+- A run is written when it starts, about once a second, and when it ends.
+- The tab making a run holds a Web Lock. A stored `running` run whose lock is
+  free is marked `interrupted`; unfinished nodes show as interrupted.
+
+## Retry
+
+Offered for a run that ended without succeeding.
+
+- It uses the same graph snapshot. Nodes that succeeded keep their output
+  (`nodeReused`) and do not run again; the rest run with the same input.
+- While the tab is open, the real values are kept in memory. They are never
+  stored. After a reload only the masked log is left, so a retry that would need
+  a masked value is refused and says why. The mask is never used as data.
+- Forced failures are not repeated.
 
 ## Sensitive headers
 

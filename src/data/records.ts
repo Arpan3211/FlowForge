@@ -19,8 +19,16 @@ import {
   WorkflowNotFoundError,
   type NewWorkflow,
   type RepositoryOptions,
+  RunNotFoundError,
   VersionNotFoundError,
 } from "./repository";
+import {
+  MAX_HISTORY_SIZE,
+  runEventsSchema,
+  runMetaSchema,
+  type RunMeta,
+  type RunRecord,
+} from "@/domain/simulator/history";
 import { withoutSamples } from "@/domain/workflow/versions";
 
 // The read and write rules shared by every local store.
@@ -117,4 +125,28 @@ export function versionEntries(rows: { version: number }[]): VersionEntry[] {
       return result.success ? result.data : { damaged: true, version: row.version };
     })
     .sort((a, b) => b.version - a.version);
+}
+
+/** Splits a run into its listing entry and its log. Null when it is too large. */
+export function toStoredRun({ events, ...meta }: Omit<RunRecord, "size">) {
+  const size = JSON.stringify(events).length;
+  if (size > MAX_HISTORY_SIZE) return null;
+  return { meta: { ...meta, size } satisfies RunMeta, events };
+}
+
+export const readRunList = (rows: unknown[]): RunMeta[] =>
+  rows
+    .flatMap((row) => {
+      const result = runMetaSchema.safeParse(row);
+      return result.success ? [result.data as RunMeta] : [];
+    })
+    .sort((a, b) => b.startedAt - a.startedAt);
+
+export function readRun(meta: unknown, events: unknown): RunRecord {
+  const parsedMeta = runMetaSchema.safeParse(meta);
+  if (!parsedMeta.success || !runEventsSchema.safeParse(events).success) {
+    throw new RunNotFoundError();
+  }
+  // The stored events themselves: parsing would not add anything to them.
+  return { ...(parsedMeta.data as RunMeta), events: events as RunRecord["events"] };
 }

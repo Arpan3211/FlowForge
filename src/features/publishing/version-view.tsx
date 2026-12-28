@@ -1,25 +1,19 @@
 "use client";
 
-import { Background, Controls, ReactFlow } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
 import { ArrowLeft, Lock } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { VersionNotFoundError } from "@/data/repository";
 import { useRepository } from "@/data/repository-provider";
 import type { Version } from "@/domain/workflow/types";
-import { createEdgeAdapter, createNodeAdapter } from "@/features/editor/flow-adapter";
 import { createEditorStore } from "@/features/editor/store";
-import { EditorStoreContext, useEditor } from "@/features/editor/store-context";
-import { WorkflowNodeView } from "@/features/editor/workflow-node";
+import { ReadOnlyCanvas } from "@/features/editor/read-only-canvas";
+import { EditorStoreContext } from "@/features/editor/store-context";
 import { nodeRegistry } from "@/nodes/registry";
 import { ReadOnlySettings } from "./read-only-settings";
-
-const nodeTypes = { workflow: WorkflowNodeView };
-const NO_DRAG = new Map();
 
 type State =
   | { status: "loading" | "missing" | "damaged" }
@@ -91,38 +85,5 @@ function Published({ version }: { version: Version }) {
         <ReadOnlySettings />
       </div>
     </EditorStoreContext>
-  );
-}
-
-function ReadOnlyCanvas() {
-  const graph = useEditor((state) => state.graph);
-  const selected = useEditor((state) => state.selectedNodes);
-  const sizes = useEditor((state) => state.sizes);
-  const onNodesChange = useEditor((state) => state.onNodesChange);
-  const [toNodes] = useState(createNodeAdapter);
-  const [toEdges] = useState(createEdgeAdapter);
-  const nodes = useMemo(
-    () => toNodes(graph.nodes, { selected, sizes, dragPositions: NO_DRAG }),
-    [toNodes, graph, selected, sizes],
-  );
-  const edges = useMemo(() => toEdges(graph.edges, new Set()), [toEdges, graph]);
-
-  return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      // Selection and sizes only; dragging is off, so nothing moves.
-      onNodesChange={onNodesChange}
-      nodesDraggable={false}
-      nodesConnectable={false}
-      deleteKeyCode={null}
-      minZoom={0.1}
-      fitView
-      fitViewOptions={{ maxZoom: 1 }}
-    >
-      <Background />
-      <Controls showInteractive={false} />
-    </ReactFlow>
   );
 }

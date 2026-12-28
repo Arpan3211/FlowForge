@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { createStore, type StoreApi } from "zustand/vanilla";
+import { useRepository } from "@/data/repository-provider";
 import { runWorkflow, type RunOptions } from "@/domain/simulator/engine";
-import { summarize, type RunSummary } from "@/domain/simulator/summary";
-import type { Clock, RunEvent, RunSource } from "@/domain/simulator/types";
-import type { WorkflowGraph, WorkflowNode } from "@/domain/workflow/types";
+import { MAX_RUNS } from "@/domain/simulator/history";
+import type { RawRun, Reuse } from "@/domain/simulator/retry";
+import { createRunLog, type RunLog } from "@/domain/simulator/run-log";
+import type { Clock, RunSource } from "@/domain/simulator/types";
+import type { NodeId } from "@/domain/workflow/types";
 import { nodeRegistry } from "@/nodes/registry";
+import { holdRunLock } from "./locks";
 
 const systemClock: Clock = {
   now: () => Date.now(),
@@ -16,56 +21,145 @@ const systemClock: Clock = {
   },
 };
 
-export interface Run {
-  source: RunSource;
-  /** The graph that ran, as the run itself recorded it. */
-  graph: WorkflowGraph;
-  events: RunEvent[];
-  summary: RunSummary;
+/** How often a run in progress is written, in case the tab closes. */
+const SAVE_EVERY_MS = 1000;
+
+/** Unmasked values for retrying. In memory only, so a reload forgets them. */
+const rawRuns = new Map<string, RawRun>();
+export const rawRunOf = (runId: string) => rawRuns.get(runId);
+
+export interface RunProgress {
+  /** Events so far, updated at most once a frame. */
+  length: number;
+  done: boolean;
 }
 
-export type RunRequest = Pick<RunOptions, "graph" | "source" | "forced" | "timeoutMs">;
+/** A run being made, or one read back from history. */
+export interface RunHandle {
+  id: string;
+  source: RunSource;
+  retryOf?: string | undefined;
+  log: RunLog;
+  progress: StoreApi<RunProgress>;
+}
+
+export type RunRequest = Pick<RunOptions, "graph" | "source" | "forced" | "timeoutMs" | "reuse"> & {
+  retryOf?: string;
+};
 
 export const sourceLabel = (source: RunSource) =>
   source.kind === "draft" ? "Draft" : `Version ${source.version}`;
 
-export const nodeNames = (run: Run, outcome: string) =>
-  [...run.summary.outcomes]
-    .filter(([, found]) => found === outcome)
-    .map(([id]) => (run.graph.nodes[id] as WorkflowNode).name);
-
 /** Holds the latest run. One at a time; leaving the editor cancels it. */
-export function useRun() {
-  const [run, setRun] = useState<Run | null>(null);
+export function useRun(workflowId: string) {
+  const repository = useRepository();
+  const [current, setCurrent] = useState<RunHandle | null>(null);
+  const [running, setRunning] = useState(false);
+  /** Bumped whenever stored history changes. */
+  const [saved, setSaved] = useState(0);
   const controller = useRef<AbortController>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const start = useCallback((request: RunRequest) => {
-    controller.current?.abort();
-    const own = new AbortController();
-    controller.current = own;
-    const events: RunEvent[] = [];
-    let graph = request.graph;
+  const start = useCallback(
+    (request: RunRequest): RunHandle => {
+      controller.current?.abort();
+      const own = new AbortController();
+      controller.current = own;
 
-    // Only the start and end are rendered; monitoring will follow each event.
-    const publish = () => {
-      if (controller.current !== own) return;
-      setRun({ source: request.source, graph, events, summary: summarize(events) });
-    };
-    void runWorkflow({
-      ...request,
-      catalog: nodeRegistry,
-      clock: systemClock,
-      signal: own.signal,
-      emit(event) {
-        events.push(event);
-        if (event.type === "runStarted") graph = event.graph;
-      },
-    }).then(publish, () => toast.error("The simulator stopped unexpectedly"));
-    publish();
-  }, []);
+      const { retryOf, ...options } = request;
+      const id = crypto.randomUUID();
+      const startedAt = Date.now();
+      const log = createRunLog();
+      const progress = createStore<RunProgress>()(() => ({ length: 0, done: false }));
+      const handle = { id, source: request.source, retryOf, log, progress };
+
+      const outputs = new Map<NodeId, Reuse>();
+      rawRuns.set(id, { graph: request.graph, outputs });
+      for (const old of [...rawRuns.keys()].slice(0, -MAX_RUNS)) rawRuns.delete(old);
+
+      let frame = 0;
+      const refresh = (done: boolean) => {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        progress.setState({ length: log.events.length, done });
+      };
+
+      // Writes go one after another, so a late one cannot undo a newer one.
+      const lock = holdRunLock(id);
+      let written = -1;
+      let queue: Promise<unknown> = lock;
+      let warned = false;
+      const warn = (message: string) => {
+        if (!warned) toast.warning(message);
+        warned = true;
+      };
+      const persist = (status: ReturnType<typeof log.end>["status"]) => {
+        const events = [...log.events];
+        written = events.length;
+        queue = queue
+          .then(() =>
+            repository.saveRun({
+              id,
+              workflowId,
+              source: request.source,
+              status,
+              startedAt,
+              events,
+              ...(retryOf && { retryOf }),
+            }),
+          )
+          .then(
+            (kept) => {
+              if (!kept) warn("This run is too large to keep in history");
+              setSaved((count) => count + 1);
+            },
+            () => warn("The run could not be saved to history"),
+          );
+        return queue;
+      };
+
+      const finished = runWorkflow({
+        ...options,
+        catalog: nodeRegistry,
+        clock: systemClock,
+        signal: own.signal,
+        remember: (nodeId, result) => outputs.set(nodeId, result),
+        emit(event) {
+          log.append(event);
+          frame ||= requestAnimationFrame(() => refresh(false));
+        },
+      });
+      setCurrent(handle);
+      setRunning(true);
+      void persist("running");
+      const timer = window.setInterval(() => {
+        if (log.events.length !== written) void persist("running");
+      }, SAVE_EVERY_MS);
+
+      void finished
+        .then(async (status) => {
+          refresh(true);
+          if (controller.current === own) setRunning(false);
+          window.clearInterval(timer);
+          await persist(status);
+        })
+        .catch(() => toast.error("The simulator stopped unexpectedly"))
+        .finally(async () => {
+          window.clearInterval(timer);
+          (await lock)();
+        });
+      return handle;
+    },
+    [repository, workflowId],
+  );
 
   const cancel = useCallback(() => controller.current?.abort(), []);
-  return { run, start, cancel };
+  /** Drops a run that was deleted from history. No id means all of them. */
+  const forget = useCallback((id?: string) => {
+    if (id) rawRuns.delete(id);
+    else rawRuns.clear();
+    setCurrent((run) => (id && run?.id !== id ? run : null));
+  }, []);
+  return { current, running, saved, start, cancel, forget };
 }

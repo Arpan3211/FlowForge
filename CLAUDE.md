@@ -39,7 +39,7 @@ canvas.
 6. Simulator, separate from the UI: branches, skipped nodes, delays, forced
    failures, retry, cancel, timeout. **Done.**
 7. Monitoring: live node status, input/output/error viewer, execution history,
-   scrubbable replay timeline.
+   scrubbable replay timeline. **Done.**
 8. Polish: smooth with 500 nodes (measure before and after), keyboard
    accessibility, loading, empty and error states, README with architecture
    notes, demo "customer onboarding" workflow.
@@ -127,9 +127,9 @@ Plan changes (requested before milestone 3)
 3. **Built.** Join input is keyed by source node `key`, in
    `docs/execution.md`.
 4. **Built.** A `nodeCancelled` event, in `docs/execution.md`.
-5. **Not built (milestone 7).** Replay keeps unchanged node state referentially
-   equal and resumes from checkpoints, in `docs/execution.md`.
-6. **Partly built.** Sensitive headers are stripped from JSON export, clipboard
+5. **Built.** Replay keeps unchanged node state referentially equal and resumes
+   from checkpoints, in `docs/execution.md`.
+6. **Built.** Sensitive headers are stripped from JSON export, clipboard
    text and raw downloads, and masked in the editor. Run events are masked by
    the engine. Storage is not encrypted, and the
    UI says so next to the headers field.
@@ -199,11 +199,22 @@ Simulator
 - Each node's `simulate` lives in its `definition.ts`. Lint forbids `fetch`,
   sockets and `navigator` in `src/domain/` and `src/nodes/`.
 - Secrets are masked in the engine (`redact.ts`, `taint.ts`), not by viewers.
-- The UI keeps only the latest run, in memory; history is milestone 7.
+
+Monitoring
+
+- Live view, history and replay share one run log (`run-log.ts`). A view store
+  holds the state at the replay position; each card selects only its own node.
+- Events are flushed to the UI at most once a frame.
+- The run view is a mode of the editor page on the run's snapshot graph. Editor
+  shortcuts and clipboard are off there.
+- Run history is part of the repository interface and its contract test.
+  Unmasked values for retry stay in memory (`use-run.ts`).
+- Status is shown with an icon and a word, never colour alone. The timeline is a
+  native range input with `aria-valuetext`.
+- Performance specs turn tracing off, which otherwise dominates the timings.
 
 Planned design (not built yet)
 
-- Live view, history and replay share one reducer over the event log.
 - Keyboard way to connect nodes (milestone 8).
 - Editor is desktop-first. Light and dark themes follow the system. Manual
   Trigger and Webhook both count as the single trigger.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { runWorkflow } from "@/domain/simulator/engine";
+import { runWorkflow, type RunOptions } from "@/domain/simulator/engine";
+import { planRetry, type Reuse } from "@/domain/simulator/retry";
 import { fakeClock } from "@/domain/simulator/fake-clock";
 import type { RunEvent } from "@/domain/simulator/types";
 import { createNode } from "@/domain/workflow/factory";
@@ -165,5 +166,74 @@ describe("secrets never reach the run log", () => {
     for (const secret of ["named-secret-4", "named-secret-5", "987654", '"42"']) {
       expect(log).not.toContain(secret);
     }
+  });
+});
+
+describe("retry", () => {
+  const graph = (secret: boolean) =>
+    chain(
+      ["webhook", { samplePayload: JSON.stringify(secret ? { token: "retry-secret-9" } : { n: 7 }) }],
+      ["transform", { fields: [{ name: "n", value: secret ? "{{ nodes.webhook_1.token }}" : "{{ nodes.webhook_1.n }}" }] }],
+      ["delay", { durationMs: 1 }],
+    );
+
+  async function attempt(g: WorkflowGraph, options: Partial<RunOptions> = {}) {
+    const time = fakeClock();
+    const events: RunEvent[] = [];
+    const outputs = new Map<NodeId, Reuse>();
+    const done = runWorkflow({
+      graph: g,
+      catalog: nodeRegistry,
+      source: { kind: "draft" },
+      clock: time.clock,
+      signal: new AbortController().signal,
+      emit: (event) => events.push(event),
+      remember: (id, result) => outputs.set(id, result),
+      ...options,
+    });
+    await time.advance();
+    return { status: await done, events, raw: { graph: g, outputs } };
+  }
+  const inputOfDelay = (events: RunEvent[]) =>
+    events.find((e) => e.type === "nodeStarted" && e.nodeId.endsWith("2"));
+  const failDelay = (g: WorkflowGraph) => ({
+    forced: new Map([
+      [Object.values(g.nodes).find((n) => n.type === "delay")!.id, { kind: "error" as const, attempts: 9 }],
+    ]),
+  });
+
+  it("reruns only what did not succeed, with the same input", async () => {
+    const g = graph(false);
+    const first = await attempt(g, failDelay(g));
+    const plan = planRetry(first.events, nodeRegistry);
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    const second = await attempt(plan.graph, { reuse: plan.reuse });
+
+    expect(second.status).toBe("succeeded");
+    expect(second.events.filter((e) => e.type === "nodeReused")).toHaveLength(2);
+    expect(second.events.filter((e) => e.type === "nodeStarted")).toHaveLength(1);
+    expect(inputOfDelay(second.events)).toMatchObject({ input: { transform_1: { n: 7 } } });
+  });
+
+  it("refuses without the real values, and never sends the mask", async () => {
+    const g = graph(true);
+    const first = await attempt(g, failDelay(g));
+    expect(planRetry(first.events, nodeRegistry)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("masked"),
+    });
+  });
+
+  it("uses the real values while they are still in memory, and still masks the log", async () => {
+    const g = graph(true);
+    const first = await attempt(g, failDelay(g));
+    const plan = planRetry(first.events, nodeRegistry, first.raw);
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    const second = await attempt(plan.graph, { reuse: plan.reuse });
+
+    expect([...second.raw.outputs.values()]).toContainEqual({ output: { n: "retry-secret-9" } });
+    expect(JSON.stringify(second.events)).not.toContain("retry-secret-9");
   });
 });

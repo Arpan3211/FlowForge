@@ -79,6 +79,8 @@ export type RunEventBody =
       request?: Json;
     }
   | { type: "nodeFailed"; nodeId: NodeId; error: RunError }
+  /** A retry took this node's output from the earlier run. */
+  | { type: "nodeReused"; nodeId: NodeId; output: Json; port?: string }
   | { type: "nodeSkipped"; nodeId: NodeId; reason: SkipReason }
   | { type: "nodeCancelled"; nodeId: NodeId; reason: CancelReason }
   | { type: "runFinished"; status: RunStatus };

@@ -12,11 +12,21 @@ import {
   newestFirst,
   newVersion,
   newWorkflow,
+  readRun,
+  readRunList,
   readSummary,
   readVersion,
   readWorkflow,
+  toStoredRun,
   versionEntries,
 } from "../records";
+import {
+  runsToPrune,
+  type RunMeta,
+  type RunRecord,
+  type StoredStatus,
+} from "@/domain/simulator/history";
+import type { RunEvent } from "@/domain/simulator/types";
 import {
   RevisionConflictError,
   WorkflowNotFoundError,
@@ -35,6 +45,7 @@ interface StoredRecord {
 /** In-memory implementation for tests. Copies on the way in and out. */
 export class MemoryWorkflowRepository implements WorkflowRepository {
   private readonly items = new Map<string, StoredRecord>();
+  private readonly runs = new Map<string, Map<string, { meta: RunMeta; events: RunEvent[] }>>();
 
   constructor(private readonly options: RepositoryOptions = {}) {}
 
@@ -67,6 +78,7 @@ export class MemoryWorkflowRepository implements WorkflowRepository {
 
   async delete(id: string): Promise<void> {
     this.items.delete(id);
+    this.runs.delete(id);
   }
 
   async saveDraft(id: string, expectedRevision: number, graph: WorkflowGraph): Promise<Draft> {
@@ -99,6 +111,46 @@ export class MemoryWorkflowRepository implements WorkflowRepository {
   async getVersion(id: string, version: number): Promise<Version> {
     const row = this.items.get(id)?.versions?.find((item) => item.version === version);
     return structuredClone(readVersion(id, row));
+  }
+
+  async saveRun(record: Omit<RunRecord, "size">): Promise<boolean> {
+    const runs = this.runsOf(record.workflowId);
+    const stored = toStoredRun(record);
+    if (!stored) {
+      runs.delete(record.id);
+      return false;
+    }
+    runs.set(record.id, structuredClone(stored));
+    for (const id of runsToPrune([...runs.values()].map((run) => run.meta))) runs.delete(id);
+    return true;
+  }
+
+  async listRuns(workflowId: string): Promise<RunMeta[]> {
+    return readRunList([...this.runsOf(workflowId).values()].map((run) => ({ ...run.meta })));
+  }
+
+  async getRun(workflowId: string, runId: string): Promise<RunRecord> {
+    const run = this.runsOf(workflowId).get(runId);
+    return structuredClone(readRun(run?.meta, run?.events));
+  }
+
+  async setRunStatus(workflowId: string, runId: string, status: StoredStatus): Promise<void> {
+    const run = this.runsOf(workflowId).get(runId);
+    if (run) run.meta = { ...run.meta, status };
+  }
+
+  async deleteRun(workflowId: string, runId: string): Promise<void> {
+    this.runs.get(workflowId)?.delete(runId);
+  }
+
+  async deleteRuns(workflowId: string): Promise<void> {
+    this.runs.delete(workflowId);
+  }
+
+  private runsOf(workflowId: string) {
+    let runs = this.runs.get(workflowId);
+    if (!runs) this.runs.set(workflowId, (runs = new Map()));
+    return runs;
   }
 
   /** For tests: plants stored data that bypasses every check. */

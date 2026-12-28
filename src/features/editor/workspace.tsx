@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { ArrowLeft, Upload } from "lucide-react";
+import { Activity, ArrowLeft, Upload } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -16,8 +16,9 @@ import { ConfigPanel } from "@/features/config-panel/config-panel";
 import { HistoryDialog } from "@/features/publishing/history-dialog";
 import { publishDraft } from "@/features/publishing/publish";
 import { RunDialog } from "@/features/run/run-dialog";
-import { RunStatus } from "@/features/run/run-status";
-import { useRun } from "@/features/run/use-run";
+import { Monitor } from "@/features/monitoring/monitor";
+import { RunStatusBar } from "@/features/run/run-status";
+import { useRun, type RunHandle, type RunRequest } from "@/features/run/use-run";
 import { IssuesPanel } from "@/features/validation/issues-panel";
 import { downloadTextFile, leftOut, toFileName } from "@/lib/download";
 import type { NodeDefinition } from "@/nodes/definition";
@@ -54,7 +55,15 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
   const repository = useRepository();
   const [showIssues, setShowIssues] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const runner = useRun();
+  const runner = useRun(id);
+  const [view, setView] = useState<"edit" | "runs">("edit");
+  /** A run opened from history; otherwise the current one is shown. */
+  const [opened, setOpened] = useState<RunHandle | null>(null);
+  const startRun = (request: RunRequest) => {
+    runner.start(request);
+    setOpened(null);
+    setView("runs");
+  };
 
   const publish = async () => {
     setPublishing(true);
@@ -80,7 +89,7 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     requestAnimationFrame(() => void flow.fitView({ maxZoom: 1, duration: still ? 0 : 200 }));
   }, [store, flow]);
-  useShortcuts({ save: flush, autoLayout });
+  useShortcuts({ enabled: view === "edit", save: flush, autoLayout });
 
   const addAtCentre = useCallback(
     (definition: NodeDefinition) => {
@@ -130,29 +139,51 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         <h1 className="min-w-0 truncate font-semibold">{name}</h1>
         <SaveStatusBadge status={status} onRetry={flush} onDownload={download} />
         <div className="ml-auto flex flex-wrap items-center gap-1">
-          <Toolbar onAutoLayout={autoLayout} />
-          <HistoryDialog workflowId={id} canRestore={status !== "conflict"} />
-          <RunDialog
-            workflowId={id}
-            disabled={runner.run?.summary.status === "running"}
-            onStart={runner.start}
-          />
-          <Button size="sm" disabled={publishing} onClick={() => void publish()}>
-            <Upload /> Publish
-          </Button>
+          {view === "edit" ? (
+            <>
+              <Toolbar onAutoLayout={autoLayout} />
+              <HistoryDialog workflowId={id} canRestore={status !== "conflict"} />
+              <Button variant="ghost" size="sm" onClick={() => setView("runs")}>
+                <Activity /> Runs
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" size="sm" onClick={() => setView("edit")}>
+              <ArrowLeft /> Back to editing
+            </Button>
+          )}
+          <RunDialog workflowId={id} disabled={runner.running} onStart={startRun} />
+          {view === "edit" && (
+            <Button size="sm" disabled={publishing} onClick={() => void publish()}>
+              <Upload /> Publish
+            </Button>
+          )}
         </div>
       </header>
-      <div className="flex min-h-0 flex-1">
-        <Palette onAdd={addAtCentre} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div ref={canvas} className="min-h-0 flex-1">
-            <Canvas />
+      {view === "edit" ? (
+        <div className="flex min-h-0 flex-1">
+          <Palette onAdd={addAtCentre} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div ref={canvas} className="min-h-0 flex-1">
+              <Canvas />
+            </div>
+            <IssuesPanel open={showIssues} onToggle={() => setShowIssues((value) => !value)} />
           </div>
-          <RunStatus run={runner.run} onCancel={runner.cancel} />
-          <IssuesPanel open={showIssues} onToggle={() => setShowIssues((value) => !value)} />
+          <ConfigPanel />
         </div>
-        <ConfigPanel />
-      </div>
+      ) : (
+        <Monitor
+          workflowId={id}
+          current={runner.current}
+          running={runner.running}
+          saved={runner.saved}
+          opened={opened}
+          onOpen={setOpened}
+          onRetry={startRun}
+          onForget={runner.forget}
+        />
+      )}
+      <RunStatusBar run={runner.current} running={runner.running} onCancel={runner.cancel} />
       {exporting !== null && (
         <ExportDialog
           name={name}

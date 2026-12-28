@@ -4,7 +4,7 @@ import { graphOf } from "@/domain/workflow/test-fixtures";
 import type { NodeId, WorkflowGraph, WorkflowNode } from "@/domain/workflow/types";
 import { runWorkflow, type RunOptions } from "./engine";
 import { fakeClock } from "./fake-clock";
-import { summarize } from "./summary";
+import { createRunLog } from "./run-log";
 import { RunFailure, type RunEvent, type Simulate } from "./types";
 
 /** A node waits `ms`, fails if told to, and echoes `say`. */
@@ -58,7 +58,8 @@ function start(graph: WorkflowGraph, options: Partial<RunOptions> = {}) {
     emit: (event) => events.push(event),
     ...options,
   });
-  const outcomes = () => Object.fromEntries(summarize(events).outcomes);
+  const outcomes = () =>
+    Object.fromEntries([...createRunLog(events).end().nodes].map(([id, n]) => [id, n.status]));
   const of = <T extends RunEvent["type"]>(type: T) =>
     events.filter((e): e is Extract<RunEvent, { type: T }> => e.type === type);
   return { ...time, controller, events, done, outcomes, of };

@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { memo } from "react";
+import { memo, useContext } from "react";
 import type { NodeId } from "@/domain/workflow/types";
 import { nodeRegistry } from "@/nodes/registry";
 import { nodeUi } from "@/nodes/ui-registry";
@@ -10,6 +10,8 @@ import type { FlowNode } from "./flow-adapter";
 import { useEditor } from "./store-context";
 import { issuesOf } from "@/features/validation/issues";
 import { NodeBadge } from "@/features/validation/node-badge";
+import { RunViewContext } from "@/features/monitoring/run-view-context";
+import { RunBadge } from "@/features/monitoring/status-badge";
 
 const FALLBACK_PORTS = ["out"];
 
@@ -21,6 +23,7 @@ export const WorkflowNodeView = memo(function WorkflowNodeView({
   const node = useEditor((state) => state.graph.nodes[id as NodeId]);
   // A string, so a card re-renders only when its own counts change.
   const issues = useEditor((state) => issuesOf(state.graph).counts.get(id as NodeId));
+  const running = useContext(RunViewContext) !== null;
   if (!node) return null;
 
   const definition = nodeRegistry.get(node.type);
@@ -36,7 +39,8 @@ export const WorkflowNodeView = memo(function WorkflowNodeView({
       )}
     >
       {(definition?.hasInput ?? true) && <Handle type="target" position={Position.Left} />}
-      <NodeBadge counts={issues} />
+      {/* A run view shows run status instead of editing issues. */}
+      {running ? <RunBadge id={id as NodeId} /> : <NodeBadge counts={issues} />}
       <ui.icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{node.name}</p>

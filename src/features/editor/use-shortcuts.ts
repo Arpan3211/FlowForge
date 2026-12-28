@@ -32,14 +32,17 @@ const inField = (target: EventTarget | null) =>
   isElsewhere(target) || (target instanceof Element && target.closest(PANEL) !== null);
 
 interface Actions {
+  /** False while the editor is not on screen. */
+  enabled: boolean;
   save: () => void;
   autoLayout: () => void;
 }
 
-export function useShortcuts({ save, autoLayout }: Actions) {
+export function useShortcuts({ enabled, save, autoLayout }: Actions) {
   const store = useEditorStore();
 
   useEffect(() => {
+    if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey) return;
       const state = store.getState();
@@ -113,5 +116,5 @@ export function useShortcuts({ save, autoLayout }: Actions) {
       document.removeEventListener("cut", onCopy);
       document.removeEventListener("paste", onPaste);
     };
-  }, [store, save, autoLayout]);
+  }, [store, enabled, save, autoLayout]);
 }
