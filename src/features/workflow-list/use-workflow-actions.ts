@@ -30,6 +30,21 @@ export function useWorkflowActions(refresh: () => Promise<void>) {
       }
     }
 
+    /** Why the text cannot be imported, or the workflow it holds. */
+    const readWorkflow = (text: string) =>
+      new Blob([text]).size > MAX_FILE_BYTES
+        ? ({ ok: false, error: "It is larger than 5 MB." } as const)
+        : parseWorkflowFile(text, nodeRegistry);
+
+    async function add(failure: string, text: string): Promise<boolean> {
+      return run(failure, async () => {
+        const result = readWorkflow(text);
+        if (!result.ok) throw new Error(result.error);
+        await repository.create(result.workflow);
+        return `Imported “${result.workflow.name}”`;
+      });
+    }
+
     return {
       create: (name: string) =>
         run("Could not create the workflow", async () => {
@@ -80,14 +95,22 @@ export function useWorkflowActions(refresh: () => Promise<void>) {
           return `Exported “${name}”${leftOut(removed, samples)}`;
         }),
 
-      importFile: (file: File) =>
-        run(`Could not import ${file.name}`, async () => {
-          if (file.size > MAX_FILE_BYTES) throw new Error("The file is larger than 5 MB.");
-          const result = parseWorkflowFile(await file.text(), nodeRegistry);
-          if (!result.ok) throw new Error(result.error);
-          await repository.create(result.workflow);
-          return `Imported “${result.workflow.name}”`;
-        }),
+      importFile: async (file: File) => {
+        const failure = `Could not import ${file.name}`;
+        // Checked before reading, so a huge file is never loaded.
+        if (file.size > MAX_FILE_BYTES) {
+          toast.error(failure, { description: "It is larger than 5 MB." });
+          return false;
+        }
+        return add(failure, await file.text());
+      },
+
+      /** Like a file, but a refusal is returned for the dialog to show. */
+      importText: async (text: string) => {
+        const result = readWorkflow(text);
+        if (!result.ok) return result.error;
+        return (await add("Could not import the workflow", text)) ? null : "It could not be saved.";
+      },
     };
   }, [repository, refresh]);
 }

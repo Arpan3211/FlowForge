@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryWorkflowRepository } from "@/data/memory/memory-repository";
 import { RepositoryProvider } from "@/data/repository-provider";
@@ -72,5 +73,23 @@ describe("WorkflowList", () => {
 
     await user.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No workflows yet")).toBeInTheDocument();
+  });
+
+  it("imports pasted JSON, and says why it refuses bad JSON", async () => {
+    const { user, repository } = await setup();
+    await user.click(screen.getByRole("button", { name: "Paste JSON" }));
+    const box = screen.getByLabelText("Workflow JSON");
+
+    await user.click(box);
+    await user.paste("not json");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not valid JSON");
+    expect(await repository.list()).toEqual([]);
+
+    await user.clear(box);
+    await user.paste(readFileSync("examples/customer-onboarding.json", "utf8"));
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByRole("link", { name: "Customer onboarding" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { ClipboardPaste, Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { ExportDialog } from "@/components/export-dialog";
@@ -12,12 +12,13 @@ import type { WorkflowSummary } from "@/domain/workflow/types";
 import { ImportButton } from "./import-button";
 import { ListSkeleton } from "./list-states";
 import { NameDialog } from "./name-dialog";
+import { PasteDialog } from "./paste-dialog";
 import { useWorkflowActions } from "./use-workflow-actions";
 import { useWorkflowList } from "./use-workflow-list";
 import { WorkflowRow, type RowAction } from "./workflow-row";
 
 type OpenDialog =
-  | { type: "create" }
+  | { type: "create" | "paste" }
   | { type: "rename" | "delete"; workflow: WorkflowSummary }
   | { type: "export"; workflow: WorkflowSummary; samples: number }
   | null;
@@ -68,6 +69,15 @@ export function WorkflowList() {
         <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
         <div className="flex gap-2">
           {importButton}
+          <Button
+            variant="outline"
+            onClick={(event) => {
+              returnFocus.current = event.currentTarget;
+              setDialog({ type: "paste" });
+            }}
+          >
+            <ClipboardPaste /> Paste JSON
+          </Button>
           <Button ref={newButton} onClick={openCreate}>
             <Plus /> New workflow
           </Button>
@@ -90,7 +100,7 @@ export function WorkflowList() {
       {state.status === "ready" && items.length === 0 && (
         <ListMessage
           title="No workflows yet"
-          description="Create one, or import a JSON file exported from FlowForge."
+          description="Create one, or import or paste JSON exported from FlowForge."
         />
       )}
 
@@ -133,6 +143,13 @@ export function WorkflowList() {
           submitLabel="Create"
           initialName=""
           onSubmit={actions.create}
+          onClose={closeDialog}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.type === "paste" && (
+        <PasteDialog
+          onSubmit={actions.importText}
           onClose={closeDialog}
           onCloseAutoFocus={restoreFocus}
         />
