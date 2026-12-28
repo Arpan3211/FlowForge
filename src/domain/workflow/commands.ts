@@ -1,12 +1,15 @@
+import { isEqualJson } from "./equal";
 import type { EdgeId, NodeId, WorkflowEdge, WorkflowGraph, WorkflowNode } from "./types";
 
 export type Position = WorkflowNode["position"];
+export type NodePatch = Partial<Pick<WorkflowNode, "name" | "config" | "policy">>;
 
 /** Every edit is plain data, so it can be tested, merged and inverted. */
 export type Command =
   | { type: "addElements"; nodes: WorkflowNode[]; edges: WorkflowEdge[] }
   | { type: "removeElements"; nodeIds: NodeId[]; edgeIds: EdgeId[] }
-  | { type: "moveNodes"; positions: Record<NodeId, Position> };
+  | { type: "moveNodes"; positions: Record<NodeId, Position> }
+  | { type: "updateNode"; id: NodeId; patch: NodePatch };
 
 export interface Applied {
   /** The same object as the input when nothing changed. */
@@ -67,6 +70,26 @@ function moveNodes(graph: WorkflowGraph, positions: Record<NodeId, Position>): A
   };
 }
 
+function updateNode(graph: WorkflowGraph, id: NodeId, patch: NodePatch): Applied {
+  const node = graph.nodes[id];
+  const changed = node
+    ? (Object.keys(patch) as (keyof NodePatch)[]).filter(
+        (key) => !isEqualJson(node[key], patch[key]),
+      )
+    : [];
+  if (!node || changed.length === 0) {
+    return { graph, inverse: { type: "updateNode", id, patch: {} } };
+  }
+
+  // Untouched parts keep their identity, which subscribers rely on.
+  const pick = (source: NodePatch) =>
+    Object.fromEntries(changed.map((key) => [key, source[key]])) as NodePatch;
+  return {
+    graph: { nodes: { ...graph.nodes, [id]: { ...node, ...pick(patch) } }, edges: graph.edges },
+    inverse: { type: "updateNode", id, patch: pick(node) },
+  };
+}
+
 export function applyCommand(graph: WorkflowGraph, command: Command): Applied {
   switch (command.type) {
     case "addElements":
@@ -75,5 +98,7 @@ export function applyCommand(graph: WorkflowGraph, command: Command): Applied {
       return removeElements(graph, command.nodeIds, command.edgeIds);
     case "moveNodes":
       return moveNodes(graph, command.positions);
+    case "updateNode":
+      return updateNode(graph, command.id, command.patch);
   }
 }

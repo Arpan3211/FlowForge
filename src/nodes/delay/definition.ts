@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { defineNode, SINGLE_OUTPUT } from "../definition";
+import { wholeNumber } from "../rules";
 
 export const delay = defineNode({
   type: "delay",
   hasInput: true,
   outputs: SINGLE_OUTPUT,
-  configSchema: z.object({ durationMs: z.int().min(0).max(60_000) }),
+  configSchema: z.object({ durationMs: wholeNumber(0, 60_000) }),
   defaults: { durationMs: 1000 },
 });

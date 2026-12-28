@@ -6,4 +6,5 @@ export const delayUi: NodeUi = {
   description: "Waits before continuing",
   category: "logic",
   icon: Timer,
+  fields: [{ kind: "number", name: "durationMs", label: "Wait (milliseconds)" }],
 };

@@ -25,10 +25,15 @@ export const workflowNameSchema = z
   .min(1, "Enter a name")
   .max(100, "Use 100 characters or fewer");
 
+const wholeNumber = (min: number, max: number) => {
+  const message = `Enter a whole number from ${min} to ${max}`;
+  return z.int(message).min(min, message).max(max, message);
+};
+
 export const executionPolicySchema = z.object({
-  timeoutMs: z.int().min(1).max(600_000),
-  maxAttempts: z.int().min(1).max(10),
-  backoffMs: z.int().min(0).max(60_000),
+  timeoutMs: wholeNumber(1, 600_000),
+  maxAttempts: wholeNumber(1, 10),
+  backoffMs: wholeNumber(0, 60_000),
 });
 
 export const MAX_CONFIG_DEPTH = 32;

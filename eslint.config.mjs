@@ -31,7 +31,7 @@ const eslintConfig = defineConfig([
   },
   {
     // The behaviour half of each node type: no icons, labels or components.
-    files: ["src/nodes/**/definition.ts", "src/nodes/registry.ts", "src/nodes/operators.ts"],
+    files: ["src/nodes/**/definition.ts", "src/nodes/registry.ts", "src/nodes/{operators,rules,definition}.ts"],
     rules: restrict(
       [...UI_PACKAGES, ...UI_FOLDERS, "./ui", "**/ui", "**/ui-registry"],
       "Node definitions hold behaviour only; put UI metadata in ui.ts.",

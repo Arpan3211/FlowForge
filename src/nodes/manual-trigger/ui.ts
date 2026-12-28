@@ -6,4 +6,5 @@ export const manualTriggerUi: NodeUi = {
   description: "Starts the workflow when you press run",
   category: "trigger",
   icon: MousePointerClick,
+  fields: [],
 };

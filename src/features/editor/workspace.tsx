@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DEFAULT_NODE_SIZE, freePosition } from "@/domain/workflow/layout";
 import { serializeWorkflow } from "@/domain/workflow/transfer";
 import type { Workflow } from "@/domain/workflow/types";
+import { ConfigPanel } from "@/features/config-panel/config-panel";
 import { downloadTextFile, toFileName } from "@/lib/download";
 import type { NodeDefinition } from "@/nodes/definition";
 import { nodeRegistry } from "@/nodes/registry";
@@ -91,6 +92,7 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         <div ref={canvas} className="min-w-0 flex-1">
           <Canvas />
         </div>
+        <ConfigPanel />
       </div>
     </main>
   );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyCommand, type Command } from "./commands";
+import { singleChangePath } from "./equal";
 import { createHistory, execute, HISTORY_LIMIT, redo, undo } from "./history";
 import { freePosition, layoutGraph } from "./layout";
 import { graphOf } from "./test-fixtures";
@@ -76,5 +77,30 @@ describe("freePosition", () => {
     // The fixture stacks its nodes at the origin.
     expect(freePosition(graph, { x: 50, y: 10 })).toEqual({ x: 50, y: 98 });
     expect(freePosition(graph, { x: 500, y: 0 })).toEqual({ x: 500, y: 0 });
+  });
+});
+
+describe("updateNode", () => {
+  const rename: Command = { type: "updateNode", id: id("a"), patch: { name: "New" } };
+
+  it("is undone by its inverse and keeps other parts identical", () => {
+    const applied = applyCommand(graph, rename);
+    expect(applied.graph.nodes[id("a")]?.config).toBe(graph.nodes[id("a")]?.config);
+    expect(applyCommand(applied.graph, applied.inverse).graph).toEqual(graph);
+  });
+
+  it("changes nothing when the values are equal", () => {
+    const same: Command = { type: "updateNode", id: id("a"), patch: { name: "A", config: {} } };
+    expect(applyCommand(graph, same).graph).toBe(graph);
+  });
+});
+
+describe("singleChangePath", () => {
+  it("names one changed value, and nothing for several or for added rows", () => {
+    const rows = { rows: [{ a: "1", b: "2" }] };
+    expect(singleChangePath(rows, { rows: [{ a: "1", b: "3" }] })).toBe("rows.0.b");
+    expect(singleChangePath(rows, { rows: [{ a: "0", b: "3" }] })).toBeNull();
+    expect(singleChangePath(rows, { rows: [] })).toBeNull();
+    expect(singleChangePath(rows, structuredClone(rows))).toBeNull();
   });
 });

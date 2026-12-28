@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineNode, SINGLE_OUTPUT } from "../definition";
+import { httpUrl, jsonText, namedValues, wholeNumber } from "../rules";
 
 export const httpRequest = defineNode({
   type: "http_request",
@@ -8,11 +9,14 @@ export const httpRequest = defineNode({
   headerKeys: ["headers"],
   configSchema: z.object({
     method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
-    url: z.string(),
-    headers: z.array(z.object({ name: z.string(), value: z.string() })),
+    url: httpUrl,
+    headers: namedValues(
+      z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/, "Enter a header name without spaces"),
+      false,
+    ),
     body: z.string(),
-    mockStatus: z.int().min(100).max(599),
-    mockBody: z.string(),
+    mockStatus: wholeNumber(100, 599),
+    mockBody: jsonText,
   }),
   defaults: {
     method: "GET",

@@ -1,10 +1,14 @@
 import { z } from "zod";
 import { defineNode, SINGLE_OUTPUT } from "../definition";
+import { jsonText } from "../rules";
 
 export const webhook = defineNode({
   type: "webhook",
   hasInput: false,
   outputs: SINGLE_OUTPUT,
-  configSchema: z.object({ path: z.string(), samplePayload: z.string() }),
+  configSchema: z.object({
+    path: z.string().regex(/^\/\S*$/, "Start the path with / and use no spaces"),
+    samplePayload: jsonText,
+  }),
   defaults: { path: "/incoming", samplePayload: '{\n  "email": "ada@example.com"\n}' },
 });

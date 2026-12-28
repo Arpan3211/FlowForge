@@ -1,4 +1,5 @@
 import { Split } from "lucide-react";
+import { comparisonFields } from "../comparison-fields";
 import type { NodeUi } from "../ui";
 
 export const conditionUi: NodeUi = {
@@ -7,4 +8,5 @@ export const conditionUi: NodeUi = {
   category: "logic",
   icon: Split,
   portLabels: { true: "True", false: "False" },
+  fields: comparisonFields,
 };

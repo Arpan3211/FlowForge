@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// Wide enough for the palette, the settings panel and three nodes side by side.
+test.use({ viewport: { width: 1600, height: 900 } });
+
 const nodes = (page: Page) => page.locator(".react-flow__node");
 const edges = (page: Page) => page.locator(".react-flow__edge");
 const node = (page: Page, name: string) => nodes(page).filter({ hasText: name }).first();

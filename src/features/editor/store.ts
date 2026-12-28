@@ -6,8 +6,9 @@ import {
   readClipboard,
   type Copied,
 } from "@/domain/workflow/clipboard";
-import type { Command, Position } from "@/domain/workflow/commands";
+import type { Command, NodePatch, Position } from "@/domain/workflow/commands";
 import { checkConnection, type NewConnection } from "@/domain/workflow/connections";
+import { singleChangePath } from "@/domain/workflow/equal";
 import { createNode } from "@/domain/workflow/factory";
 import * as history from "@/domain/workflow/history";
 import { layoutGraph, type Size } from "@/domain/workflow/layout";
@@ -38,6 +39,10 @@ export interface EditorState extends history.History {
   /** False when the text is not FlowForge nodes. */
   paste(text: string): boolean;
   autoLayout(): void;
+  /** Consecutive edits of one value become a single undo step. */
+  updateNode(id: NodeId, patch: NodePatch): void;
+  /** Ends the current merge group, for example when a field loses focus. */
+  seal(): void;
 }
 
 interface Options {
@@ -181,6 +186,15 @@ export function createEditorStore({
         select(new Set(nodes.map((node) => node.id)), new Set(edges.map((edge) => edge.id)));
         return true;
       },
+
+      updateNode(id, patch) {
+        const node = get().graph.nodes[id];
+        if (!node) return;
+        const path = singleChangePath(node, { ...node, ...patch });
+        run({ type: "updateNode", id, patch }, path ? `edit:${id}:${path}` : undefined);
+      },
+
+      seal: () => set(history.seal(get())),
 
       autoLayout() {
         const { graph, sizes } = get();

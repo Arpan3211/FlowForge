@@ -31,7 +31,7 @@ canvas.
    copy and paste, command-based undo and redo, auto-layout, autosave, keyboard
    shortcuts. **Done.**
 3. Config panel: forms generated from the registry, conditional fields, inline
-   validation.
+   validation, renaming nodes. **Done.**
 4. Data mapping: drag an earlier node's output field into an input, expression
    autocomplete, live preview. Never `eval` or `new Function`.
 5. Validation and publishing: exactly one trigger, clear errors on nodes, draft
@@ -130,14 +130,25 @@ Plan changes (requested before milestone 3)
 5. **Not built (milestone 7).** Replay keeps unchanged node state referentially
    equal and resumes from checkpoints, in `docs/execution.md`.
 6. **Partly built.** Sensitive headers are stripped from JSON export, clipboard
-   text and raw downloads, and masked in the editor (milestone 3). Masking in
-   run logs is milestone 6/7 and must use `maskHeaders`. Storage is not
-   encrypted, and the UI says so next to the headers field.
+   text and raw downloads, and masked in the editor. Masking in run logs is
+   milestone 6/7 and must use `maskHeaders`. Storage is not encrypted, and the
+   UI says so next to the headers field.
+
+Config panel
+
+- The form is generated from `fields` in each node's `ui.ts`; no node type has
+  its own form code. Zod schemas in `definition.ts` give the inline errors.
+- React Hook Form holds the form; each change is written to the graph. Undo
+  resets the form. Each direction ignores its own echo.
+- An invalid config is saved in the draft. A blank name or invalid timeout and
+  retry values are not written, because the graph could not be saved.
+- Consecutive edits of one value are one undo step (`singleChangePath`).
+- Values containing `{{` skip format checks until expressions exist.
+- JSON fields are plain textareas until CodeMirror arrives in milestone 4.
 
 Planned design (not built yet)
 
-- Form fields (milestone 3) and simulators (milestone 6) join the node
-  definitions. Typing in a form will merge into one undo step.
+- Simulators (milestone 6) join the node definitions.
 - A run is an event log. Live view, history and replay share one reducer.
 - The simulator takes an injected clock and an `AbortSignal`.
 - A node runs if any incoming edge is active once all are resolved; otherwise it

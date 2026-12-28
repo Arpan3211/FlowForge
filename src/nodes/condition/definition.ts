@@ -1,10 +1,11 @@
+import { z } from "zod";
 import { defineNode } from "../definition";
-import { comparisonSchema } from "../operators";
+import { comparisonShape, requireRight } from "../operators";
 
 export const condition = defineNode({
   type: "condition",
   hasInput: true,
   outputs: ["true", "false"],
-  configSchema: comparisonSchema,
+  configSchema: z.object(comparisonShape).superRefine(requireRight),
   defaults: { left: "", operator: "equals", right: "" },
 });

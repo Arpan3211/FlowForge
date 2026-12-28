@@ -18,12 +18,17 @@ export const SHORTCUT_HELP = [
   ["Escape", "Clear selection"],
 ] as const;
 
+const PANEL = "[data-config-panel]";
+
 /** Typing, menus and dialogs keep their normal keys. */
 const isElsewhere = (target: EventTarget | null) =>
   target instanceof Element &&
   target.closest(
     "input, textarea, select, [contenteditable=true], [role=dialog], [role=alertdialog], [role=menu]",
   ) !== null;
+
+const inField = (target: EventTarget | null) =>
+  isElsewhere(target) || (target instanceof Element && target.closest(PANEL) !== null);
 
 interface Actions {
   save: () => void;
@@ -35,16 +40,25 @@ export function useShortcuts({ save, autoLayout }: Actions) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || isElsewhere(event.target)) return;
+      if (event.altKey) return;
       const state = store.getState();
       const key = event.key.toLowerCase();
+      const modified = event.ctrlKey || event.metaKey;
+      // Saving works everywhere, so the browser's own save dialog never opens.
+      if (modified && key === "s") {
+        event.preventDefault();
+        save();
+        return;
+      }
+      if (isElsewhere(event.target)) return;
+      // Delete on a panel button must not delete the node being edited.
+      if (!modified && event.target instanceof Element && event.target.closest(PANEL)) return;
       let action: (() => void) | undefined;
 
       if (event.ctrlKey || event.metaKey) {
         if (key === "z") action = event.shiftKey ? state.redo : state.undo;
         else if (key === "y") action = state.redo;
         else if (key === "a") action = state.selectAll;
-        else if (key === "s") action = save;
         else if (key === "d") {
           action = () => {
             const text = state.copy();
@@ -63,7 +77,7 @@ export function useShortcuts({ save, autoLayout }: Actions) {
 
     // Native clipboard events need no permission prompt.
     const onCopy = (event: ClipboardEvent) => {
-      if (isElsewhere(event.target) || window.getSelection()?.toString()) return;
+      if (inField(event.target) || window.getSelection()?.toString()) return;
       const text = store.getState().copy();
       if (!text) return;
       event.clipboardData?.setData("text/plain", text);
@@ -71,7 +85,7 @@ export function useShortcuts({ save, autoLayout }: Actions) {
       if (event.type === "cut") store.getState().removeSelection();
     };
     const onPaste = (event: ClipboardEvent) => {
-      if (isElsewhere(event.target)) return;
+      if (inField(event.target)) return;
       const text = event.clipboardData?.getData("text/plain");
       if (text && store.getState().paste(text)) event.preventDefault();
     };

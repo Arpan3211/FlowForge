@@ -27,6 +27,7 @@ const UNKNOWN: NodeUi = {
   description: "",
   category: "logic",
   icon: CircleHelp,
+  fields: [],
 };
 
 export const nodeUi = (type: string): NodeUi =>
