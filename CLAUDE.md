@@ -42,7 +42,7 @@ canvas.
    scrubbable replay timeline. **Done.**
 8. Polish: smooth with 500 nodes (measure before and after), keyboard
    accessibility, loading, empty and error states, README with architecture
-   notes, demo "customer onboarding" workflow.
+   notes, demo "customer onboarding" workflow. **Done.**
 
 One Playwright test must cover build, publish, run and inspect.
 
@@ -217,9 +217,20 @@ Monitoring
   native range input with `aria-valuetext`.
 - Performance specs turn tracing off, which otherwise dominates the timings.
 
-Planned design (not built yet)
+Polish
 
-- Keyboard way to connect nodes (milestone 8).
+- Connecting by keyboard is a section of the settings panel (`C` focuses it).
+  Edges are not tab stops. `connectableTargets` lists what may be chosen.
+- "Try the demo" loads `examples/customer-onboarding.json` and records three runs
+  with an instant clock (`features/demo/`). Run records may carry a `note`.
+- Interrupted runs are marked when the app opens and when history is read. The
+  status is read again after the lock check, so a finished run is kept.
+- `e2e/accessibility.spec.ts` runs axe on the main screens in both themes.
+- CI (`.github/workflows/ci.yml`) runs type check, lint, tests and build, not the
+  browser tests.
+
+General
+
 - Editor is desktop-first. Light and dark themes follow the system. Manual
   Trigger and Webhook both count as the single trigger.
 

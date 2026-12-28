@@ -58,14 +58,19 @@ export function createNodeAdapter() {
 export function createEdgeAdapter() {
   let cache = new Map<string, Edge>();
 
-  return (edges: WorkflowGraph["edges"], selected: ReadonlySet<string>): Edge[] => {
+  return (
+    edges: WorkflowGraph["edges"],
+    selected: ReadonlySet<string>,
+    nodes: WorkflowGraph["nodes"],
+  ): Edge[] => {
     const next = new Map<string, Edge>();
     for (const edge of Object.values(edges) as WorkflowEdge[]) {
       const isSelected = selected.has(edge.id);
+      const ariaLabel = `Connection from ${nodes[edge.source]?.name} to ${nodes[edge.target]?.name}`;
       const old = cache.get(edge.id);
       next.set(
         edge.id,
-        old?.selected === isSelected
+        old?.selected === isSelected && old.ariaLabel === ariaLabel
           ? old
           : {
               id: edge.id,
@@ -73,6 +78,7 @@ export function createEdgeAdapter() {
               sourceHandle: edge.sourcePort,
               target: edge.target,
               selected: isSelected,
+              ariaLabel,
             },
       );
     }

@@ -53,8 +53,8 @@ export function Canvas() {
     [toNodes, graphNodes, selectedNodes, dragPositions, sizes],
   );
   const edges = useMemo(
-    () => toEdges(graphEdges, selectedEdges),
-    [toEdges, graphEdges, selectedEdges],
+    () => toEdges(graphEdges, selectedEdges, graphNodes),
+    [toEdges, graphEdges, selectedEdges, graphNodes],
   );
 
   const isValidConnection: IsValidConnection = useCallback(
@@ -120,6 +120,9 @@ export function Canvas() {
       onDrop={onDrop}
       // Deleting goes through our commands so that it can be undone.
       deleteKeyCode={null}
+      // Keyboard users make and remove connections in the settings panel, so
+      // edges would only add tab stops.
+      edgesFocusable={false}
       minZoom={0.1}
       fitView
       fitViewOptions={fitViewOptions}

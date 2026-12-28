@@ -9,6 +9,7 @@ import { WorkflowNodeView } from "./workflow-node";
 
 const nodeTypes = { workflow: WorkflowNodeView };
 const NO_DRAG = new Map();
+const LABELS = { "node.a11yDescription.default": "Press Enter or Space to select this node." };
 
 /** A graph that can be selected and panned, but not changed. */
 export const ReadOnlyCanvas = memo(function ReadOnlyCanvas() {
@@ -22,7 +23,7 @@ export const ReadOnlyCanvas = memo(function ReadOnlyCanvas() {
     () => toNodes(graph.nodes, { selected, sizes, dragPositions: NO_DRAG }),
     [toNodes, graph, selected, sizes],
   );
-  const edges = useMemo(() => toEdges(graph.edges, new Set()), [toEdges, graph]);
+  const edges = useMemo(() => toEdges(graph.edges, new Set(), graph.nodes), [toEdges, graph]);
 
   return (
     <ReactFlow
@@ -34,6 +35,9 @@ export const ReadOnlyCanvas = memo(function ReadOnlyCanvas() {
       nodesDraggable={false}
       nodesConnectable={false}
       deleteKeyCode={null}
+      edgesFocusable={false}
+      // The default text offers moving and deleting, which are off here.
+      ariaLabelConfig={LABELS}
       minZoom={0.1}
       fitView
       fitViewOptions={{ maxZoom: 1 }}
