@@ -69,6 +69,7 @@ One Playwright test must cover build, publish, run and inspect.
 
 ## Layout
 
+- `examples/` workflows to import; a test runs each one
 - `src/app/` routes only
 - `src/domain/` pure TypeScript
 - `src/nodes/` node definitions and registry

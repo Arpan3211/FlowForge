@@ -1,0 +1,234 @@
+{
+  "format": "flowforge.workflow",
+  "schemaVersion": 1,
+  "name": "Customer onboarding",
+  "graph": {
+    "nodes": {
+      "signup": {
+        "id": "signup",
+        "type": "webhook",
+        "key": "webhook_1",
+        "name": "New signup",
+        "position": {
+          "x": 0,
+          "y": 120
+        },
+        "config": {
+          "path": "/signup",
+          "samplePayload": "{\n  \"name\": \"Ada Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"plan\": \"pro\"\n}"
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 1,
+          "backoffMs": 0
+        }
+      },
+      "check": {
+        "id": "check",
+        "type": "condition",
+        "key": "condition_1",
+        "name": "Has an email?",
+        "position": {
+          "x": 280,
+          "y": 120
+        },
+        "config": {
+          "left": "{{ nodes.webhook_1.email }}",
+          "operator": "isNotEmpty",
+          "right": ""
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 1,
+          "backoffMs": 0
+        }
+      },
+      "create": {
+        "id": "create",
+        "type": "http_request",
+        "key": "http_request_1",
+        "name": "Create account",
+        "position": {
+          "x": 560,
+          "y": 40
+        },
+        "config": {
+          "method": "POST",
+          "url": "https://api.example.com/customers",
+          "headers": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ],
+          "body": "{ \"name\": \"{{ nodes.webhook_1.name }}\", \"email\": \"{{ nodes.webhook_1.email }}\" }",
+          "mockStatus": 201,
+          "mockBody": "{\n  \"id\": \"cus_1042\",\n  \"checklist\": [\n    {\n      \"title\": \"Verify your email\",\n      \"required\": true\n    },\n    {\n      \"title\": \"Add a profile photo\",\n      \"required\": false\n    },\n    {\n      \"title\": \"Invite your team\",\n      \"required\": true\n    }\n  ]\n}"
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 3,
+          "backoffMs": 500
+        }
+      },
+      "profile": {
+        "id": "profile",
+        "type": "transform",
+        "key": "transform_1",
+        "name": "Build profile",
+        "position": {
+          "x": 840,
+          "y": 40
+        },
+        "config": {
+          "fields": [
+            {
+              "name": "customerId",
+              "value": "{{ nodes.http_request_1.body.id }}"
+            },
+            {
+              "name": "name",
+              "value": "{{ nodes.webhook_1.name }}"
+            },
+            {
+              "name": "email",
+              "value": "{{ nodes.webhook_1.email }}"
+            },
+            {
+              "name": "checklist",
+              "value": "{{ nodes.http_request_1.body.checklist }}"
+            }
+          ]
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 1,
+          "backoffMs": 0
+        }
+      },
+      "required": {
+        "id": "required",
+        "type": "filter",
+        "key": "filter_1",
+        "name": "Required steps",
+        "position": {
+          "x": 1120,
+          "y": 40
+        },
+        "config": {
+          "list": "{{ nodes.transform_1.checklist }}",
+          "left": "{{ item.required }}",
+          "operator": "equals",
+          "right": "true"
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 1,
+          "backoffMs": 0
+        }
+      },
+      "wait": {
+        "id": "wait",
+        "type": "delay",
+        "key": "delay_1",
+        "name": "Wait before welcome",
+        "position": {
+          "x": 1400,
+          "y": 40
+        },
+        "config": {
+          "durationMs": 2000
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 1,
+          "backoffMs": 0
+        }
+      },
+      "welcome": {
+        "id": "welcome",
+        "type": "email",
+        "key": "email_1",
+        "name": "Send welcome email",
+        "position": {
+          "x": 1680,
+          "y": 40
+        },
+        "config": {
+          "to": "{{ nodes.transform_1.email }}",
+          "subject": "Welcome, {{ nodes.transform_1.name }}!",
+          "body": "Your account {{ nodes.transform_1.customerId }} is ready. You have {{ nodes.filter_1.count }} required steps left."
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 1,
+          "backoffMs": 0
+        }
+      },
+      "alert": {
+        "id": "alert",
+        "type": "email",
+        "key": "email_2",
+        "name": "Alert support",
+        "position": {
+          "x": 560,
+          "y": 240
+        },
+        "config": {
+          "to": "support@example.com",
+          "subject": "Signup without an email",
+          "body": "{{ nodes.webhook_1.name }} signed up without an email address."
+        },
+        "policy": {
+          "timeoutMs": 10000,
+          "maxAttempts": 1,
+          "backoffMs": 0
+        }
+      }
+    },
+    "edges": {
+      "e1": {
+        "id": "e1",
+        "source": "signup",
+        "sourcePort": "out",
+        "target": "check"
+      },
+      "e2": {
+        "id": "e2",
+        "source": "check",
+        "sourcePort": "true",
+        "target": "create"
+      },
+      "e3": {
+        "id": "e3",
+        "source": "check",
+        "sourcePort": "false",
+        "target": "alert"
+      },
+      "e4": {
+        "id": "e4",
+        "source": "create",
+        "sourcePort": "out",
+        "target": "profile"
+      },
+      "e5": {
+        "id": "e5",
+        "source": "profile",
+        "sourcePort": "out",
+        "target": "required"
+      },
+      "e6": {
+        "id": "e6",
+        "source": "required",
+        "sourcePort": "out",
+        "target": "wait"
+      },
+      "e7": {
+        "id": "e7",
+        "source": "wait",
+        "sourcePort": "out",
+        "target": "welcome"
+      }
+    }
+  }
+}
