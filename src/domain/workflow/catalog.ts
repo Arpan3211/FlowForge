@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { Simulate } from "@/domain/simulator/types";
 import type { Json, WorkflowNode } from "./types";
 
 /**
@@ -11,6 +12,8 @@ export interface NodeTypeInfo {
   /** Output port ids. */
   readonly outputs: readonly string[];
   readonly configSchema?: z.ZodType;
+  /** What the node does in a simulated run. It must not reach the network. */
+  readonly simulate?: Simulate;
   readonly defaults?: WorkflowNode["config"];
   /** Config keys that are never evaluated, such as mock responses. */
   readonly literalKeys?: readonly string[];

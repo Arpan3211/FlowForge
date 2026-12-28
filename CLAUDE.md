@@ -37,7 +37,7 @@ canvas.
 5. Validation and publishing: exactly one trigger, clear errors on nodes, draft
    vs read-only published versions, version history. **Done.**
 6. Simulator, separate from the UI: branches, skipped nodes, delays, forced
-   failures, retry, cancel, timeout.
+   failures, retry, cancel, timeout. **Done.**
 7. Monitoring: live node status, input/output/error viewer, execution history,
    scrubbable replay timeline.
 8. Polish: smooth with 500 nodes (measure before and after), keyboard
@@ -122,16 +122,16 @@ Plan changes (requested before milestone 3)
    interface. Labels, icons and form layout live in each node's `ui.ts`. ESLint
    blocks `src/domain/` from importing the registry or any UI, and blocks node
    definitions from importing UI.
-2. **Not built (milestone 6, with tests).** Failure semantics, in
+2. **Built.** Failure semantics, in
    `docs/execution.md`.
-3. **Not built (milestone 6).** Join input is keyed by source node `key`, in
+3. **Built.** Join input is keyed by source node `key`, in
    `docs/execution.md`.
-4. **Not built (milestone 6).** A `nodeCancelled` event, in `docs/execution.md`.
+4. **Built.** A `nodeCancelled` event, in `docs/execution.md`.
 5. **Not built (milestone 7).** Replay keeps unchanged node state referentially
    equal and resumes from checkpoints, in `docs/execution.md`.
 6. **Partly built.** Sensitive headers are stripped from JSON export, clipboard
-   text and raw downloads, and masked in the editor. Masking in run logs is
-   milestone 6/7 and must use `maskHeaders`. Storage is not encrypted, and the
+   text and raw downloads, and masked in the editor. Run events are masked by
+   the engine. Storage is not encrypted, and the
    UI says so next to the headers field.
 
 Config panel
@@ -192,14 +192,18 @@ Validation and publishing
 - Restore is an undoable command, saved by autosave. It asks first when no
   version holds the current draft.
 
+Simulator
+
+- `runWorkflow` in `src/domain/simulator/engine.ts` takes a validated graph, a
+  clock and an `AbortSignal`, and only emits events. Rules: `docs/execution.md`.
+- Each node's `simulate` lives in its `definition.ts`. Lint forbids `fetch`,
+  sockets and `navigator` in `src/domain/` and `src/nodes/`.
+- Secrets are masked in the engine (`redact.ts`, `taint.ts`), not by viewers.
+- The UI keeps only the latest run, in memory; history is milestone 7.
+
 Planned design (not built yet)
 
-- Simulators (milestone 6) join the node definitions.
-- A run is an event log. Live view, history and replay share one reducer.
-- The simulator takes an injected clock and an `AbortSignal`.
-- A node runs if any incoming edge is active once all are resolved; otherwise it
-  is skipped. Independent branches run concurrently.
-- Forced failures are run options, not workflow config.
+- Live view, history and replay share one reducer over the event log.
 - Keyboard way to connect nodes (milestone 8).
 - Editor is desktop-first. Light and dark themes follow the system. Manual
   Trigger and Webhook both count as the single trigger.

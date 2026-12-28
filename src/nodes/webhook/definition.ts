@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineNode, parsedJson, SINGLE_OUTPUT } from "../definition";
+import { defineNode, mockJson, parsedJson, SINGLE_OUTPUT } from "../definition";
 import { jsonText } from "../rules";
 
 export const webhook = defineNode({
@@ -13,4 +13,5 @@ export const webhook = defineNode({
   }),
   defaults: { path: "/incoming", samplePayload: '{\n  "email": "ada@example.com"\n}' },
   sample: (config) => parsedJson(config.samplePayload),
+  simulate: ({ config }) => ({ output: mockJson(config.samplePayload, "sample payload") }),
 });

@@ -37,6 +37,19 @@ const eslintConfig = defineConfig([
       "Node definitions hold behaviour only; put UI metadata in ui.ts.",
     ),
   },
+  {
+    // Runs are simulated: nothing that simulates may reach the network.
+    files: ["src/domain/**/*.ts", "src/nodes/**/*.ts"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        ...["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "navigator"].map((name) => ({
+          name,
+          message: "Simulated nodes never make network calls.",
+        })),
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     "out/**",

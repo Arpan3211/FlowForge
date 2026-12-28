@@ -1,7 +1,20 @@
 # Execution semantics
 
-Binding design for the simulator (milestone 6) and replay (milestone 7). None of
-it is built yet. Each rule below needs a test when it is.
+Binding design for the simulator (`src/domain/simulator/`, built and tested) and
+for replay (milestone 7, not built).
+
+## Events
+
+A run is only its event log: `runStarted` (source and graph snapshot),
+`nodeStarted`, `attemptStarted`, `attemptFailed`, `nodeSucceeded`, `nodeFailed`,
+`nodeSkipped`, `nodeCancelled`, `runFinished`. Each has a sequence number and a
+time from the injected clock.
+
+## Source
+
+A run uses either the draft as on screen or one published version, and records
+which. The snapshot in `runStarted` has secrets masked and no sample output.
+Both must pass validation first.
 
 ## Node outcomes
 
@@ -23,6 +36,10 @@ A node the trigger cannot reach is skipped (`unreachable`).
 - An attempt that throws, or exceeds the node's `timeoutMs`, has failed. It is
   retried up to `maxAttempts`, waiting `backoffMs` between attempts.
 - A node fails only when its last attempt fails.
+- An HTTP node whose mock status is 400 or more fails, so failure handling can be
+  tried without forcing it.
+- Forced failures (first attempt, every attempt, or a timeout) are options of one
+  run. They are never saved with a workflow.
 - Everything downstream of it is skipped, including a join that also has a
   healthy branch: running it would silently use partial input.
 - Independent branches keep running to completion. A failure does not cancel
@@ -45,6 +62,8 @@ Every node that has started but not finished gets `nodeCancelled` with reason
 `cancelled` or `runTimedOut`. That includes a node inside a delay, waiting for a
 retry, or mid-attempt. Nodes not yet started get `nodeSkipped` (`runStopped`).
 Then `runFinished`. No event follows it.
+
+Finishing exactly on a limit does not exceed it.
 
 A node's own `timeoutMs` is different: it fails that attempt (`TIMEOUT`), so
 retry applies.
@@ -71,5 +90,15 @@ A trigger's input is `{}`.
 
 ## Sensitive headers
 
-Run events must store headers through `maskHeaders`
-(`src/domain/workflow/headers.ts`), so secrets never reach the run history.
+The engine masks before an event is emitted, so secrets never reach a log.
+
+- Header entries and `headers` objects are masked by name.
+- Their values are masked wherever else they appear, including inside longer
+  text and error messages.
+- Before the run, expressions in sensitive headers are traced back through the
+  graph, so a value is masked from the node that first produces it.
+
+Limits: values shorter than 4 characters are not searched for. A value that some
+other node transforms (upper-cased, say) on a path that does not feed the header
+is not recognised. A secret under an ordinary name that never reaches a sensitive
+header is not masked.

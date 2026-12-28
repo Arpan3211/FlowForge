@@ -15,6 +15,9 @@ import { countSamples } from "@/domain/workflow/versions";
 import { ConfigPanel } from "@/features/config-panel/config-panel";
 import { HistoryDialog } from "@/features/publishing/history-dialog";
 import { publishDraft } from "@/features/publishing/publish";
+import { RunDialog } from "@/features/run/run-dialog";
+import { RunStatus } from "@/features/run/run-status";
+import { useRun } from "@/features/run/use-run";
 import { IssuesPanel } from "@/features/validation/issues-panel";
 import { downloadTextFile, leftOut, toFileName } from "@/lib/download";
 import type { NodeDefinition } from "@/nodes/definition";
@@ -51,6 +54,7 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
   const repository = useRepository();
   const [showIssues, setShowIssues] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const runner = useRun();
 
   const publish = async () => {
     setPublishing(true);
@@ -128,6 +132,11 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         <div className="ml-auto flex flex-wrap items-center gap-1">
           <Toolbar onAutoLayout={autoLayout} />
           <HistoryDialog workflowId={id} canRestore={status !== "conflict"} />
+          <RunDialog
+            workflowId={id}
+            disabled={runner.run?.summary.status === "running"}
+            onStart={runner.start}
+          />
           <Button size="sm" disabled={publishing} onClick={() => void publish()}>
             <Upload /> Publish
           </Button>
@@ -139,6 +148,7 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
           <div ref={canvas} className="min-h-0 flex-1">
             <Canvas />
           </div>
+          <RunStatus run={runner.run} onCancel={runner.cancel} />
           <IssuesPanel open={showIssues} onToggle={() => setShowIssues((value) => !value)} />
         </div>
         <ConfigPanel />

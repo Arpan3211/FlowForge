@@ -8,4 +8,5 @@ export const manualTrigger = defineNode({
   configSchema: z.object({}),
   defaults: {},
   sample: () => ({}),
+  simulate: () => ({ output: {} }),
 });

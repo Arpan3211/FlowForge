@@ -20,4 +20,16 @@ export const transform = defineNode({
       }),
     );
   },
+  simulate({ config, resolve }) {
+    const rows = Array.isArray(config.fields) ? config.fields : [];
+    const output = Object.fromEntries(
+      rows.flatMap((row) => {
+        if (typeof row !== "object" || row === null || Array.isArray(row)) return [];
+        const name = textOf(row.name);
+        if (!name || BLOCKED_NAMES.has(name)) return [];
+        return [[name, resolve(textOf(row.value))]];
+      }),
+    );
+    return { output };
+  },
 });

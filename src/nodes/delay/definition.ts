@@ -9,4 +9,9 @@ export const delay = defineNode({
   configSchema: z.object({ durationMs: wholeNumber(0, 60_000) }),
   defaults: { durationMs: 1000 },
   sample: (config) => ({ waitedMs: config.durationMs ?? null }),
+  async simulate({ config, wait }) {
+    const durationMs = Number(config.durationMs);
+    await wait(durationMs);
+    return { output: { waitedMs: durationMs } };
+  },
 });
