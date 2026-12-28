@@ -240,3 +240,5 @@ Tooling
   support TypeScript 7 or ESLint 10.
 - If Vitest reports a missing Rolldown native binding after adding a package,
   delete `node_modules` and `package-lock.json` and run `npm install`.
+- After changing packages, run `npm ci` on a clean clone: `npm install` has
+  written lock files here that `npm ci` rejects.
