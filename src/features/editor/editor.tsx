@@ -59,7 +59,11 @@ export function Editor({ id }: { id: string }) {
         <ListMessage
           title="Could not open this workflow"
           description="Browser storage could not be reached."
-        />
+        >
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </ListMessage>
       )}
     </main>
   );

@@ -79,7 +79,11 @@ export function Monitor(props: Props) {
         onDeleteAll={() => setDoomed("all")}
       />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {history.runs === "failed" && <p role="alert">Could not read the run history.</p>}
+        {history.runs === "failed" && (
+          <p role="alert" className="p-3 text-sm text-destructive">
+            Could not read the run history. Reload the page to try again.
+          </p>
+        )}
         {shown && graph ? (
           <>
             <RetryBar run={shown} disabled={running} onRetry={onRetry} />
@@ -88,10 +92,16 @@ export function Monitor(props: Props) {
             </div>
           </>
         ) : (
-          <ListMessage
-            title={history.runs === null ? "Loading runs…" : "No run selected"}
-            description="Start a run, or choose one from the history."
-          />
+          <div role="status" className="m-4">
+            {history.runs === null ? (
+              <p className="text-sm text-muted-foreground">Loading runs…</p>
+            ) : (
+              <ListMessage
+                title="No run selected"
+                description="Start a run, or choose one from the history."
+              />
+            )}
+          </div>
         )}
       </div>
       {doomed && (

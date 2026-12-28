@@ -7,6 +7,7 @@ import { ExportDialog } from "@/components/export-dialog";
 import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DemoButton } from "@/features/demo/demo-button";
 import { filterByName } from "@/domain/workflow/search";
 import type { WorkflowSummary } from "@/domain/workflow/types";
 import { ImportButton } from "./import-button";
@@ -68,6 +69,7 @@ export function WorkflowList() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
         <div className="flex gap-2">
+          {items.length > 0 && <DemoButton />}
           {importButton}
           <Button
             variant="outline"
@@ -100,8 +102,10 @@ export function WorkflowList() {
       {state.status === "ready" && items.length === 0 && (
         <ListMessage
           title="No workflows yet"
-          description="Create one, or import or paste JSON exported from FlowForge."
-        />
+          description="Create one, import or paste JSON exported from FlowForge, or try the demo."
+        >
+          <DemoButton />
+        </ListMessage>
       )}
 
       {items.length > 0 && (

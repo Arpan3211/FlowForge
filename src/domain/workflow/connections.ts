@@ -86,3 +86,29 @@ export function findTypeProblem(graph: WorkflowGraph, catalog: NodeCatalog): str
   }
   return null;
 }
+
+/** Every node this output may be connected to, for choosing without a pointer. */
+export function connectableTargets(
+  graph: WorkflowGraph,
+  catalog: NodeCatalog,
+  source: NodeId,
+  sourcePort: string,
+): NodeId[] {
+  const incoming = new Map<NodeId, NodeId[]>();
+  const connected = new Set<NodeId>();
+  for (const edge of Object.values(graph.edges)) {
+    incoming.set(edge.target, [...(incoming.get(edge.target) ?? []), edge.source]);
+    if (edge.source === source && edge.sourcePort === sourcePort) connected.add(edge.target);
+  }
+  // Connecting back to an ancestor would close a loop. Found once, not per node.
+  const ancestors = new Set([source]);
+  for (const id of ancestors) {
+    for (const parent of incoming.get(id) ?? []) ancestors.add(parent);
+  }
+  return (Object.keys(graph.nodes) as NodeId[]).filter(
+    (target) =>
+      !ancestors.has(target) &&
+      !connected.has(target) &&
+      checkEnds(graph, catalog, { source, sourcePort, target }).ok,
+  );
+}

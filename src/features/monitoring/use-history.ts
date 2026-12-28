@@ -5,7 +5,7 @@ import { createStore } from "zustand/vanilla";
 import { useRepository } from "@/data/repository-provider";
 import type { RunMeta } from "@/domain/simulator/history";
 import { createRunLog } from "@/domain/simulator/run-log";
-import { isRunLocked } from "@/features/run/locks";
+import { markInterrupted } from "@/features/run/mark-interrupted";
 import type { RunHandle, RunProgress } from "@/features/run/use-run";
 
 /** The stored runs of one workflow. `saved` changes when they do. */
@@ -17,13 +17,7 @@ export function useHistory(workflowId: string, saved: number, busy: string | und
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const found = await repository.listRuns(workflowId);
-      // "Running" with no tab holding its lock means the tab was closed.
-      for (const run of found) {
-        if (run.status !== "running" || run.id === busy || (await isRunLocked(run.id))) continue;
-        run.status = "interrupted";
-        await repository.setRunStatus(workflowId, run.id, "interrupted");
-      }
+      const found = await markInterrupted(repository, workflowId, { except: busy });
       if (active) setRuns(found);
     };
     load().catch(() => active && setRuns("failed"));

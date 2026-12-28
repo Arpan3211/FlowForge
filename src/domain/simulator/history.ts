@@ -16,6 +16,8 @@ export interface RunMeta {
   startedAt: number;
   size: number;
   retryOf?: string;
+  /** What the run shows, for the example runs. */
+  note?: string;
 }
 
 export interface RunRecord extends RunMeta {
@@ -33,6 +35,8 @@ export const runMetaSchema = z.object({
   startedAt: z.number(),
   size: z.int().min(0),
   retryOf: z.string().optional(),
+  /** What the run shows, for the example runs. */
+  note: z.string().max(200).optional(),
 });
 
 const nodeEvent = z.looseObject({

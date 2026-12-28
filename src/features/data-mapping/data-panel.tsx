@@ -27,11 +27,12 @@ function PathList({ root, value }: { root: string; value: Json }) {
               event.dataTransfer.setData("text/plain", `{{ ${path} }}`);
             }}
             onClick={() => target?.insert(path)}
-            aria-label={`Insert ${path}`}
             className="flex w-full cursor-grab justify-between gap-2 rounded px-1.5 py-0.5 text-left font-mono text-xs outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <span className="min-w-0 truncate">{path.slice(root.length) || "(all)"}</span>
             <span className="shrink-0 text-muted-foreground">{summary(at)}</span>
+            {/* The name keeps the visible text, then says what pressing does. */}
+            <span className="sr-only">, insert {path}</span>
           </button>
         </li>
       ))}

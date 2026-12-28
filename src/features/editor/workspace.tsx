@@ -25,6 +25,7 @@ import type { NodeDefinition } from "@/nodes/definition";
 import { nodeRegistry } from "@/nodes/registry";
 import { nodeUi } from "@/nodes/ui-registry";
 import { Canvas } from "./canvas";
+import { EmptyCanvasHint } from "./empty-canvas-hint";
 import { Palette } from "./palette";
 import { SaveStatusBadge } from "./save-status";
 import { createEditorStore } from "./store";
@@ -164,8 +165,9 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         <div className="flex min-h-0 flex-1">
           <Palette onAdd={addAtCentre} />
           <div className="flex min-w-0 flex-1 flex-col">
-            <div ref={canvas} className="min-h-0 flex-1">
+            <div ref={canvas} className="relative min-h-0 flex-1">
               <Canvas />
+              <EmptyCanvasHint />
             </div>
             <IssuesPanel open={showIssues} onToggle={() => setShowIssues((value) => !value)} />
           </div>

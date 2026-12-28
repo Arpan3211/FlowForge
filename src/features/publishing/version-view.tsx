@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { VersionNotFoundError } from "@/data/repository";
+import { CorruptWorkflowError, VersionNotFoundError } from "@/data/repository";
 import { useRepository } from "@/data/repository-provider";
 import type { Version } from "@/domain/workflow/types";
 import { createEditorStore } from "@/features/editor/store";
@@ -16,7 +16,7 @@ import { nodeRegistry } from "@/nodes/registry";
 import { ReadOnlySettings } from "./read-only-settings";
 
 type State =
-  | { status: "loading" | "missing" | "damaged" }
+  | { status: "loading" | "missing" | "damaged" | "error" }
   | { status: "ready"; version: Version };
 
 export function VersionView({ workflowId, version }: { workflowId: string; version: number }) {
@@ -29,7 +29,14 @@ export function VersionView({ workflowId, version }: { workflowId: string; versi
       (found) => active && setState({ status: "ready", version: found }),
       (error: unknown) =>
         active &&
-        setState({ status: error instanceof VersionNotFoundError ? "missing" : "damaged" }),
+        setState({
+          status:
+            error instanceof VersionNotFoundError
+              ? "missing"
+              : error instanceof CorruptWorkflowError
+                ? "damaged"
+                : "error",
+        }),
     );
     return () => {
       active = false;
@@ -65,6 +72,12 @@ export function VersionView({ workflowId, version }: { workflowId: string; versi
       )}
       {state.status === "damaged" && (
         <ListMessage title="This version cannot be read" description="Its saved data is damaged." />
+      )}
+      {state.status === "error" && (
+        <ListMessage
+          title="Could not open this version"
+          description="Browser storage could not be reached. Reload to try again."
+        />
       )}
       {state.status === "ready" && <Published version={state.version} />}
     </main>

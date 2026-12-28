@@ -34,7 +34,7 @@ function setup({ connected = true } = {}) {
 }
 
 const insertEmail = () =>
-  screen.getByRole("button", { name: "Insert nodes.webhook_1.body.email" });
+  screen.getByRole("button", { name: /insert nodes\.webhook_1\.body\.email$/ });
 
 describe("data mapping", () => {
   it("inserts a field from the keyboard and previews it from sample data", async () => {

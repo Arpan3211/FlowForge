@@ -12,6 +12,7 @@ import type { NodeDefinition } from "@/nodes/definition";
 import { textOf } from "@/nodes/definition";
 import { nodeUi } from "@/nodes/ui-registry";
 import { ConfigField } from "./config-field";
+import { ConnectionsSection } from "./connections-section";
 import { controlClass, describe, FieldShell } from "./field-shell";
 import { PolicyFields } from "./policy-fields";
 import { useFocusRequest } from "./use-focus-request";
@@ -82,6 +83,7 @@ export function NodeForm({
           ))}
           <SampleOutput node={node} />
         </MappingProvider>
+        <ConnectionsSection node={node} />
         <PolicyFields />
       </form>
     </FormProvider>

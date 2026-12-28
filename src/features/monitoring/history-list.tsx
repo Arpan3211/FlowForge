@@ -17,6 +17,7 @@ interface Props {
 export function HistoryList({ runs, selected, busy, onSelect, onDelete, onDeleteAll }: Props) {
   return (
     <nav aria-label="Run history" className="flex w-60 shrink-0 flex-col border-r">
+      {runs.length === 0 && <p className="p-3 text-sm text-muted-foreground">No runs yet.</p>}
       <ul className="min-h-0 flex-1 overflow-y-auto p-1">
         {runs.map((run) => {
           const when = new Date(run.startedAt).toLocaleTimeString();
@@ -32,9 +33,10 @@ export function HistoryList({ runs, selected, busy, onSelect, onDelete, onDelete
                   {sourceLabel(run.source)}
                   {run.retryOf && " (retry)"}
                 </span>
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-xs text-muted-foreground [[aria-current]>&]:text-foreground">
                   {when}, {statusWords(run.status)}
                 </span>
+                {run.note && <span className="block text-xs">{run.note}</span>}
               </button>
               <Button
                 size="icon"

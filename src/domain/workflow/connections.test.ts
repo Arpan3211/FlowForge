@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkConnection, findTypeProblem } from "./connections";
+import { checkConnection, connectableTargets, findTypeProblem } from "./connections";
 import { graphOf, testCatalog } from "./test-fixtures";
 import type { NodeId } from "./types";
 
@@ -30,5 +30,22 @@ describe("checkConnection", () => {
     const withTrigger = structuredClone(graph);
     Object.values(withTrigger.nodes)[2]!.type = "manual_trigger";
     expect(findTypeProblem(withTrigger, testCatalog)).toMatch(/cannot have an input/);
+  });
+});
+
+describe("connectableTargets", () => {
+  it("offers only what would pass checkConnection", () => {
+    const graph = graphOf(["a", "b", "c", "d"], [
+      ["a", "b"],
+      ["b", "c"],
+    ]);
+    for (const source of Object.keys(graph.nodes) as NodeId[]) {
+      const port = testCatalog.get(graph.nodes[source]!.type)!.outputs[0]!;
+      const allowed = (Object.keys(graph.nodes) as NodeId[]).filter(
+        (target) =>
+          checkConnection(graph, testCatalog, { source, sourcePort: port, target }).ok,
+      );
+      expect(connectableTargets(graph, testCatalog, source, port)).toEqual(allowed);
+    }
   });
 });

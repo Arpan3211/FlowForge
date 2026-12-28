@@ -8,6 +8,10 @@ import { MemoryWorkflowRepository } from "@/data/memory/memory-repository";
 import { RepositoryProvider } from "@/data/repository-provider";
 import { WorkflowList } from "./workflow-list";
 
+// Only the demo button navigates.
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
 afterEach(cleanup);
 
 async function setup(names: string[] = [], repository = new MemoryWorkflowRepository()) {

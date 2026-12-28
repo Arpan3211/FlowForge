@@ -45,7 +45,7 @@ test("maps data by autocomplete, keyboard and drag", async ({ page }) => {
   // Keyboard insertion.
   const subject = panel.getByRole("textbox", { name: "Subject" });
   await subject.fill("");
-  await panel.getByRole("button", { name: "Insert nodes.webhook_1.email", exact: true }).press("Enter");
+  await panel.getByRole("button", { name: /insert nodes\.webhook_1\.email$/  }).press("Enter");
   await expect(subject).toContainText("{{ nodes.webhook_1.email }}");
   await expect(subject).toBeFocused();
 
@@ -53,7 +53,7 @@ test("maps data by autocomplete, keyboard and drag", async ({ page }) => {
   const body = panel.getByRole("textbox", { name: "Message" });
   await body.fill("");
   await panel
-    .getByRole("button", { name: "Insert nodes.webhook_1.email", exact: true })
+    .getByRole("button", { name: /insert nodes\.webhook_1\.email$/  })
     .dragTo(body);
   await expect(body).toHaveText("{{ nodes.webhook_1.email }}");
   await expect(panel.getByText("Preview (sample data):").first()).toBeVisible();

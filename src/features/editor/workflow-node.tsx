@@ -66,7 +66,6 @@ export const WorkflowNodeView = memo(function WorkflowNodeView({
               id={port}
               position={Position.Right}
               style={{ top }}
-              aria-label={label}
             />
           </div>
         );

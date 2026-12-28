@@ -126,3 +126,26 @@ test("retries on the same snapshot, but not with masked values after a reload", 
   await expect(page.getByText("Retry is not possible")).toBeVisible();
   await expect(retry).toBeDisabled();
 });
+
+test("marks an abandoned run as soon as the app opens", async ({ page }) => {
+  await build(page, "Abandoned", "60000");
+  await run(page);
+  await expect(card(page, "Delay")).toContainText("Running");
+  await page.waitForTimeout(1500);
+  // Opening the workflow list alone must settle the record.
+  await page.goto("/");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<string>((resolve) => {
+            indexedDB.open("flowforge").onsuccess = (event) => {
+              const db = (event.target as IDBOpenDBRequest).result;
+              const all = db.transaction("runs").objectStore("runs").getAll();
+              all.onsuccess = () => resolve((all.result as { status: string }[])[0]!.status);
+            };
+          }),
+      ),
+    )
+    .toBe("interrupted");
+});

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { toast } from "sonner";
+import { CONNECT_FIELD } from "@/features/config-panel/connections-section";
 import { useEditorStore } from "./store-context";
 
 export const SHORTCUT_HELP = [
@@ -14,6 +15,7 @@ export const SHORTCUT_HELP = [
   ["Delete", "Remove selection"],
   ["Shift L", "Auto-layout"],
   ["Tab, then Enter", "Focus and select a node"],
+  ["C", "Connect the selected node"],
   ["Arrow keys", "Move selected nodes"],
   ["Shift drag", "Select an area"],
   ["Escape", "Clear selection"],
@@ -71,6 +73,9 @@ export function useShortcuts({ enabled, save, autoLayout }: Actions) {
         else if (key === "y") action = state.redo;
         else if (key === "a") action = state.selectAll;
         else if (key === "d") action = state.duplicate;
+      } else if (key === "c" && state.selectedNodes.size === 1) {
+        const [id] = state.selectedNodes;
+        action = () => state.focusField(id!, [CONNECT_FIELD]);
       } else if (key === "delete" || key === "backspace") action = state.removeSelection;
       else if (key === "escape") action = state.clearSelection;
       else if (key === "l" && event.shiftKey) action = autoLayout;
