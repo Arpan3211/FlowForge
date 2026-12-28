@@ -1,0 +1,69 @@
+import { z } from "zod";
+import { workflowGraphSchema, workflowNameSchema } from "./schema";
+import type { WorkflowGraph } from "./types";
+
+export const FILE_FORMAT = "flowforge.workflow";
+export const SCHEMA_VERSION = 1;
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+const headerSchema = z.object({
+  format: z.literal(FILE_FORMAT),
+  schemaVersion: z.int().min(1),
+});
+
+const fileSchema = headerSchema.extend({
+  name: workflowNameSchema,
+  graph: workflowGraphSchema,
+});
+
+export interface ImportedWorkflow {
+  name: string;
+  graph: WorkflowGraph;
+}
+
+export type ImportResult =
+  | { ok: true; workflow: ImportedWorkflow }
+  | { ok: false; error: string };
+
+export function serializeWorkflow(
+  { name, graph }: ImportedWorkflow,
+  exportedAt: string,
+): string {
+  const file = {
+    format: FILE_FORMAT,
+    schemaVersion: SCHEMA_VERSION,
+    name,
+    exportedAt,
+    graph,
+  };
+  return JSON.stringify(file, null, 2);
+}
+
+/** Treats the file as untrusted input. */
+export function parseWorkflowFile(text: string): ImportResult {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "The file is not valid JSON." };
+  }
+
+  const header = headerSchema.safeParse(data);
+  if (!header.success) {
+    return { ok: false, error: "This is not a FlowForge workflow file." };
+  }
+  if (header.data.schemaVersion > SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: "The file was made by a newer version of FlowForge.",
+    };
+  }
+
+  const file = fileSchema.safeParse(data);
+  if (!file.success) {
+    const issue = file.error.issues[0];
+    const where = issue?.path.join(".") || "file";
+    return { ok: false, error: `Invalid workflow (${where}): ${issue?.message}` };
+  }
+  return { ok: true, workflow: { name: file.data.name, graph: file.data.graph } };
+}

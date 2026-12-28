@@ -1,0 +1,151 @@
+"use client";
+
+import { Plus } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { filterByName } from "@/domain/workflow/search";
+import type { WorkflowSummary } from "@/domain/workflow/types";
+import { DeleteDialog } from "./delete-dialog";
+import { ImportButton } from "./import-button";
+import { ListMessage, ListSkeleton } from "./list-states";
+import { NameDialog } from "./name-dialog";
+import { useWorkflowActions } from "./use-workflow-actions";
+import { useWorkflowList } from "./use-workflow-list";
+import { WorkflowRow, type RowAction } from "./workflow-row";
+
+type OpenDialog =
+  | { type: "create" }
+  | { type: "rename" | "delete"; workflow: WorkflowSummary }
+  | null;
+
+export function WorkflowList() {
+  const { state, refresh } = useWorkflowList();
+  const actions = useWorkflowActions(refresh);
+  const [query, setQuery] = useState("");
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+
+  const onRowAction = useCallback(
+    (action: RowAction, workflow: WorkflowSummary, trigger: HTMLElement | null) => {
+      returnFocus.current = trigger;
+      if (action === "duplicate") void actions.duplicate(workflow);
+      else if (action === "export") void actions.exportFile(workflow);
+      else setDialog({ type: action, workflow });
+    },
+    [actions],
+  );
+
+  const openCreate = () => {
+    returnFocus.current = newButton.current;
+    setDialog({ type: "create" });
+  };
+  const closeDialog = () => setDialog(null);
+  const restoreFocus = (event: Event) => {
+    event.preventDefault();
+    // The row that opened the dialog may have been deleted.
+    const target = returnFocus.current?.isConnected ? returnFocus.current : newButton.current;
+    target?.focus();
+  };
+
+  const items = state.status === "ready" ? state.items : [];
+  const visible = filterByName(items, query);
+  const importButton = <ImportButton onFile={(file) => void actions.importFile(file)} />;
+
+  return (
+    <main className="mx-auto grid w-full max-w-3xl content-start gap-6 px-4 py-10">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
+        <div className="flex gap-2">
+          {importButton}
+          <Button ref={newButton} onClick={openCreate}>
+            <Plus /> New workflow
+          </Button>
+        </div>
+      </header>
+
+      {state.status === "loading" && <ListSkeleton />}
+
+      {state.status === "error" && (
+        <ListMessage
+          title="Could not load your workflows"
+          description="Browser storage is unavailable. Private browsing or blocked site data can cause this."
+        >
+          <Button variant="outline" onClick={() => void refresh()}>
+            Try again
+          </Button>
+        </ListMessage>
+      )}
+
+      {state.status === "ready" && items.length === 0 && (
+        <ListMessage
+          title="No workflows yet"
+          description="Create one, or import a JSON file exported from FlowForge."
+        />
+      )}
+
+      {items.length > 0 && (
+        <section aria-label="Your workflows" className="grid gap-3">
+          <Input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search workflows"
+            aria-label="Search workflows"
+          />
+          <p role="status" className="sr-only">
+            {query ? `${visible.length} of ${items.length} workflows match` : ""}
+          </p>
+          {visible.length === 0 ? (
+            <ListMessage title="No matches" description={`Nothing is named like “${query}”.`}>
+              <Button variant="outline" onClick={() => setQuery("")}>
+                Clear search
+              </Button>
+            </ListMessage>
+          ) : (
+            <ul className="divide-y rounded-xl border">
+              {visible.map((workflow) => (
+                <WorkflowRow key={workflow.id} workflow={workflow} onAction={onRowAction} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <footer className="text-sm text-muted-foreground">
+        Everything stays in this browser. Runs are simulated: HTTP, Email and Webhook nodes return
+        mock responses that you edit, and never call a real service.
+      </footer>
+
+      {dialog?.type === "create" && (
+        <NameDialog
+          title="New workflow"
+          submitLabel="Create"
+          initialName=""
+          onSubmit={actions.create}
+          onClose={closeDialog}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.type === "rename" && (
+        <NameDialog
+          title="Rename workflow"
+          submitLabel="Rename"
+          initialName={dialog.workflow.name}
+          onSubmit={(name) => actions.rename(dialog.workflow.id, name)}
+          onClose={closeDialog}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.type === "delete" && (
+        <DeleteDialog
+          name={dialog.workflow.name}
+          onConfirm={() => void actions.remove(dialog.workflow)}
+          onClose={closeDialog}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+    </main>
+  );
+}

@@ -1,0 +1,115 @@
+# FlowForge
+
+Visual workflow automation builder. A portfolio project to show senior-level
+frontend skill: effort goes into the editor, UX, performance, accessibility and
+code quality.
+
+@AGENTS.md
+
+## Scope
+
+- Frontend only. No server, database, auth or queues.
+- Workflows are saved in IndexedDB behind a repository interface, so a real API
+  can replace it.
+- Execution is simulated in the browser. HTTP, Email and Webhook nodes return
+  editable mock responses and never call real services. The UI must say so.
+
+Stack: Next.js App Router, strict TypeScript, React Flow (@xyflow/react),
+Zustand, Zod, React Hook Form, Dexie, Tailwind, shadcn/ui, dagre, CodeMirror,
+Vitest, React Testing Library, Playwright.
+
+Nodes: Manual Trigger, Webhook, HTTP Request, Condition, Transform, Filter,
+Delay, Email. Each is defined once in the node registry (schema, defaults,
+ports, form fields, simulator). Adding a node type must not require editing the
+canvas.
+
+## Milestones
+
+1. Setup, data types, workflow list (create, rename, duplicate, delete, search,
+   JSON import and export). **Done.**
+2. Editor: palette drag, connect, block invalid links and cycles, multi-select,
+   copy and paste, command-based undo and redo, auto-layout, autosave, keyboard
+   shortcuts.
+3. Config panel: forms generated from the registry, conditional fields, inline
+   validation.
+4. Data mapping: drag an earlier node's output field into an input, expression
+   autocomplete, live preview. Never `eval` or `new Function`.
+5. Validation and publishing: exactly one trigger, clear errors on nodes, draft
+   vs read-only published versions, version history.
+6. Simulator, separate from the UI: branches, skipped nodes, delays, forced
+   failures, retry, cancel, timeout.
+7. Monitoring: live node status, input/output/error viewer, execution history,
+   scrubbable replay timeline.
+8. Polish: smooth with 500 nodes (measure before and after), keyboard
+   accessibility, loading, empty and error states, README with architecture
+   notes, demo "customer onboarding" workflow.
+
+One Playwright test must cover build, publish, run and inspect.
+
+## How to work
+
+- One milestone at a time. After each: type check, lint, tests, commit, explain
+  how to try it, then wait for the go-ahead.
+- Explain important design decisions briefly; they get defended in interviews.
+- Record new rules and decisions in this file.
+
+## Code rules
+
+- Domain logic (validation, expressions, simulator) is pure TypeScript in
+  `src/domain/` with unit tests. ESLint blocks UI and storage imports there.
+- No `any`. Small, focused components.
+- Narrow Zustand selectors and memoized nodes.
+
+## Commands
+
+- `npm run dev`
+- `npm run check`: type check, lint, unit tests
+- `npm run build && npm run e2e`: browser tests against the production build.
+  Locally they use the installed Google Chrome.
+
+## Layout
+
+- `src/app/` routes only
+- `src/domain/` pure TypeScript
+- `src/nodes/` node definitions and registry (from milestone 2)
+- `src/data/` repository interface, Dexie and in-memory implementations
+- `src/features/` UI by feature
+- `src/components/ui/` shadcn
+
+## Decisions
+
+Data and storage
+
+- Domain types are inferred from Zod schemas, so types and runtime checks cannot
+  drift.
+- Graphs hold `nodes` and `edges` as records keyed by id, not React Flow arrays.
+- The graph schema enforces structure (ids, unique keys, existing endpoints, no
+  cycles). A node's `config` may be invalid in a draft.
+- Summaries and drafts are separate tables, so listing never loads graphs.
+- `saveDraft` takes the expected revision and refuses stale writes.
+- `repository.contract.test.ts` must pass for every repository implementation.
+- Imported files and stored graphs are validated before use. Exports carry a
+  format name and schema version.
+
+Planned design
+
+- The domain graph is the source of truth. An adapter builds React Flow nodes,
+  reusing unchanged objects; each node subscribes to its own data by id.
+- Commands are plain data; `applyCommand` returns the new graph and the inverse.
+  A drag or a burst of typing is one undo step. History is capped at 100.
+- A run is an event log. Live view, history and replay share one reducer.
+- The simulator takes an injected clock and an `AbortSignal`.
+- A node runs if any incoming edge is active once all are resolved; otherwise it
+  is skipped. Independent branches run concurrently.
+- Expressions use our own parser and interpreter: own properties only, no
+  prototype access, whitelisted functions, depth limit.
+- Expressions reference a node's `key`, never its name. Paste assigns new keys
+  and rewrites references among the pasted nodes.
+- Forced failures are run options, not workflow config.
+- Editor is desktop-first. Light and dark themes follow the system. Manual
+  Trigger and Webhook both count as the single trigger.
+
+Tooling
+
+- npm. TypeScript 6.0 and ESLint 9, because the Next.js lint plugins do not yet
+  support TypeScript 7 or ESLint 10.

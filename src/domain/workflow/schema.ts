@@ -1,0 +1,77 @@
+import { z } from "zod";
+import { findCycle } from "./graph";
+
+/** Names that would reach Object.prototype if used as a property name. */
+const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
+
+const identifier = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{1,64}$/, "Invalid id")
+  .refine((value) => !RESERVED.has(value), "Reserved id");
+
+export const nodeIdSchema = identifier.brand<"NodeId">();
+export const edgeIdSchema = identifier.brand<"EdgeId">();
+
+export const nodeKeySchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9_]{0,63}$/, "Keys use lowercase letters, digits and _")
+  .refine((value) => !RESERVED.has(value), "Reserved key");
+
+export const workflowNameSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a name")
+  .max(100, "Use 100 characters or fewer");
+
+export const executionPolicySchema = z.object({
+  timeoutMs: z.int().min(1).max(600_000),
+  maxAttempts: z.int().min(1).max(10),
+  backoffMs: z.int().min(0).max(60_000),
+});
+
+export const workflowNodeSchema = z.object({
+  id: nodeIdSchema,
+  /** Looked up in the node registry. */
+  type: z.string().min(1).max(64),
+  /** Stable handle used by expressions; renaming a node never changes it. */
+  key: nodeKeySchema,
+  name: z.string().min(1).max(100),
+  position: z.object({ x: z.number(), y: z.number() }),
+  /** Validated per node type. A draft may hold an invalid config. */
+  config: z.record(z.string(), z.json()),
+  policy: executionPolicySchema,
+});
+
+export const workflowEdgeSchema = z.object({
+  id: edgeIdSchema,
+  source: nodeIdSchema,
+  sourcePort: z.string().min(1).max(64),
+  target: nodeIdSchema,
+});
+
+/** Structural integrity only; business rules live in domain/validation. */
+export const workflowGraphSchema = z
+  .object({
+    nodes: z.record(nodeIdSchema, workflowNodeSchema),
+    edges: z.record(edgeIdSchema, workflowEdgeSchema),
+  })
+  .superRefine((graph, ctx) => {
+    const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    const keys = new Set<string>();
+
+    for (const [id, node] of Object.entries(graph.nodes)) {
+      if (node.id !== id) fail(`Node "${id}" is stored under the wrong id`);
+      if (keys.has(node.key)) fail(`Two nodes share the key "${node.key}"`);
+      keys.add(node.key);
+    }
+    for (const [id, edge] of Object.entries(graph.edges)) {
+      if (edge.id !== id) fail(`Edge "${id}" is stored under the wrong id`);
+      if (!Object.hasOwn(graph.nodes, edge.source)) {
+        fail(`Edge "${id}" starts at a missing node`);
+      }
+      if (!Object.hasOwn(graph.nodes, edge.target)) {
+        fail(`Edge "${id}" ends at a missing node`);
+      }
+    }
+    if (findCycle(graph)) fail("The connections form a loop");
+  });
