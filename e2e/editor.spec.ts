@@ -4,6 +4,10 @@ const nodes = (page: Page) => page.locator(".react-flow__node");
 const edges = (page: Page) => page.locator(".react-flow__edge");
 const node = (page: Page, name: string) => nodes(page).filter({ hasText: name }).first();
 
+/** Reload only after the write, or the edits are still pending. */
+const expectSaved = (page: Page) =>
+  expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+
 async function connect(page: Page, from: string, to: string, port?: string) {
   const source = node(page, from).locator(
     port ? `.source[data-handleid="${port}"]` : ".source",
@@ -94,6 +98,7 @@ test("builds, edits and saves a workflow", async ({ page }) => {
   await page.keyboard.up("Shift");
   await expect(selected).toHaveCount(4);
   await page.keyboard.press("Escape");
+  await expectSaved(page);
   await page.reload();
   await node(page, "Manual Trigger").click();
   await node(page, "Condition").click({ modifiers: ["Control"] });
@@ -103,7 +108,7 @@ test("builds, edits and saves a workflow", async ({ page }) => {
   await page.keyboard.press("Control+x");
   await expect(nodes(page)).toHaveCount(4);
 
-  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expectSaved(page);
   await page.reload();
   await expect(nodes(page)).toHaveCount(4);
   await expect(edges(page)).toHaveCount(2);

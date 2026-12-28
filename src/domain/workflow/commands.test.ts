@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyCommand, type Command } from "./commands";
 import { createHistory, execute, HISTORY_LIMIT, redo, undo } from "./history";
-import { layoutGraph } from "./layout";
+import { freePosition, layoutGraph } from "./layout";
 import { graphOf } from "./test-fixtures";
 import type { NodeId } from "./types";
 
@@ -68,5 +68,13 @@ describe("layoutGraph", () => {
     const ids = Array.from({ length: 500 }, (_, i) => `n${i}`);
     const links = ids.slice(1).map((to, i): [string, string] => [ids[i]!, to]);
     expect(Object.keys(layoutGraph(graphOf(ids, links)))).toHaveLength(500);
+  });
+});
+
+describe("freePosition", () => {
+  it("moves down until nothing is underneath", () => {
+    // The fixture stacks its nodes at the origin.
+    expect(freePosition(graph, { x: 50, y: 10 })).toEqual({ x: 50, y: 98 });
+    expect(freePosition(graph, { x: 500, y: 0 })).toEqual({ x: 500, y: 0 });
   });
 });

@@ -31,3 +31,15 @@ export function layoutGraph(
     }),
   );
 }
+
+/** The first spot at or below `start` where a new node overlaps no other. */
+export function freePosition(graph: WorkflowGraph, start: Position): Position {
+  const { width, height } = DEFAULT_NODE_SIZE;
+  const nodes = Object.values(graph.nodes);
+  const overlaps = ({ x, y }: Position) =>
+    nodes.some((n) => Math.abs(n.position.x - x) < width && Math.abs(n.position.y - y) < height);
+
+  const spot = { ...start };
+  while (overlaps(spot)) spot.y += height + 24;
+  return spot;
+}

@@ -37,6 +37,15 @@ describe("autosave", () => {
     expect(statuses.at(-1)).toBe("saved");
   });
 
+  it("saves during continuous editing, not only after a pause", async () => {
+    const { autosaver, save } = setup();
+    for (let elapsed = 0; elapsed < 7000; elapsed += 200) {
+      autosaver.schedule(graphOf(["a"]));
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    expect(save.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("never overlaps writes, and uses the new revision for the next one", async () => {
     let finish = () => {};
     const save = vi.fn(

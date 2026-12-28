@@ -8,13 +8,23 @@ interface Options {
   save: (expectedRevision: number, graph: WorkflowGraph) => Promise<Draft>;
   onStatus: (status: SaveStatus) => void;
   delayMs?: number;
+  /** Saves at least this often, however continuous the editing is. */
+  maxWaitMs?: number;
 }
 
 /**
  * Debounced saving with one write in flight at a time, so revisions never race.
  * A conflict is final: saving again would overwrite someone else's work.
  */
-export function createAutosaver({ revision, save, onStatus, delayMs = 600 }: Options) {
+export function createAutosaver({
+  revision,
+  save,
+  onStatus,
+  delayMs = 600,
+  maxWaitMs = 3000,
+}: Options) {
+  /** When the oldest edit not yet being written was made. */
+  let waitingSince: number | null = null;
   let unsaved: WorkflowGraph | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writing: Promise<void> | null = null;
@@ -24,6 +34,7 @@ export function createAutosaver({ revision, save, onStatus, delayMs = 600 }: Opt
     while (unsaved && !conflicted) {
       const graph = unsaved;
       unsaved = null;
+      waitingSince = null;
       onStatus("saving");
       try {
         revision = (await save(revision, graph)).revision;
@@ -54,7 +65,9 @@ export function createAutosaver({ revision, save, onStatus, delayMs = 600 }: Opt
       if (conflicted) return;
       onStatus("pending");
       clearTimeout(timer);
-      timer = setTimeout(() => void flush(), delayMs);
+      waitingSince ??= Date.now();
+      const deadline = waitingSince + maxWaitMs - Date.now();
+      timer = setTimeout(() => void flush(), Math.max(0, Math.min(delayMs, deadline)));
     },
   };
 }

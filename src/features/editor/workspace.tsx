@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_NODE_SIZE } from "@/domain/workflow/layout";
+import { DEFAULT_NODE_SIZE, freePosition } from "@/domain/workflow/layout";
 import { serializeWorkflow } from "@/domain/workflow/transfer";
 import type { Workflow } from "@/domain/workflow/types";
 import { downloadTextFile, toFileName } from "@/lib/download";
@@ -56,16 +56,10 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         x: box.left + box.width / 2,
         y: box.top + box.height / 2,
       });
-      const position = {
+      const position = freePosition(store.getState().graph, {
         x: Math.round(centre.x - DEFAULT_NODE_SIZE.width / 2),
         y: Math.round(centre.y - DEFAULT_NODE_SIZE.height / 2),
-      };
-      // Step aside rather than hide an earlier node.
-      const taken = Object.values(store.getState().graph.nodes);
-      while (taken.some((n) => n.position.x === position.x && n.position.y === position.y)) {
-        position.x += 32;
-        position.y += 32;
-      }
+      });
       store.getState().addNode(definition, nodeUi(definition.type).label, position);
     },
     [store, flow],
