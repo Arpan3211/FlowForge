@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { DeleteDialog } from "@/components/delete-dialog";
+import { ExportDialog } from "@/components/export-dialog";
 import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +19,7 @@ import { WorkflowRow, type RowAction } from "./workflow-row";
 type OpenDialog =
   | { type: "create" }
   | { type: "rename" | "delete"; workflow: WorkflowSummary }
+  | { type: "export"; workflow: WorkflowSummary; samples: number }
   | null;
 
 export function WorkflowList() {
@@ -32,7 +34,13 @@ export function WorkflowList() {
     (action: RowAction, workflow: WorkflowSummary, trigger: HTMLElement | null) => {
       returnFocus.current = trigger;
       if (action === "duplicate") void actions.duplicate(workflow);
-      else if (action === "export") void actions.exportFile(workflow);
+      else if (action === "export") {
+        // Ask only when there is something to ask about.
+        void actions.countSampleOutputs(workflow).then((samples) => {
+          if (samples === 0) void actions.exportFile(workflow, false);
+          else if (samples) setDialog({ type: "export", workflow, samples });
+        });
+      }
       else setDialog({ type: action, workflow });
     },
     [actions],
@@ -135,6 +143,15 @@ export function WorkflowList() {
           submitLabel="Rename"
           initialName={dialog.workflow.name}
           onSubmit={(name) => actions.rename(dialog.workflow.id, name)}
+          onClose={closeDialog}
+          onCloseAutoFocus={restoreFocus}
+        />
+      )}
+      {dialog?.type === "export" && (
+        <ExportDialog
+          name={dialog.workflow.name}
+          samples={dialog.samples}
+          onExport={(include) => void actions.exportFile(dialog.workflow, include)}
           onClose={closeDialog}
           onCloseAutoFocus={restoreFocus}
         />

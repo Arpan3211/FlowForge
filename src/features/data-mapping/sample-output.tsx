@@ -59,8 +59,8 @@ export function SampleOutput({ node }: { node: WorkflowNode }) {
           {overridden ? " You have edited it." : " Generated from this node’s settings."}
         </p>
         <p className="text-xs text-muted-foreground">
-          Edits are saved unencrypted and included in exports and copies, not in published versions.
-          Do not paste real secrets.
+          Edits are saved unencrypted in this browser, so do not paste real secrets. They are left
+          out of copies, published versions and, unless you ask, exports.
         </p>
         <CodeEditor
           value={draft.text}

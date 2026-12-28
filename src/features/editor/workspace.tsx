@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ExportDialog } from "@/components/export-dialog";
 import { useRepository } from "@/data/repository-provider";
 import { DEFAULT_NODE_SIZE, freePosition } from "@/domain/workflow/layout";
 import { serializeWorkflow } from "@/domain/workflow/transfer";
@@ -15,7 +16,7 @@ import { ConfigPanel } from "@/features/config-panel/config-panel";
 import { HistoryDialog } from "@/features/publishing/history-dialog";
 import { publishDraft } from "@/features/publishing/publish";
 import { IssuesPanel } from "@/features/validation/issues-panel";
-import { downloadTextFile, toFileName } from "@/lib/download";
+import { downloadTextFile, leftOut, toFileName } from "@/lib/download";
 import type { NodeDefinition } from "@/nodes/definition";
 import { nodeRegistry } from "@/nodes/registry";
 import { nodeUi } from "@/nodes/ui-registry";
@@ -94,14 +95,24 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
     [store, flow],
   );
 
-  const download = () => {
+  /** The sample output count while the export dialog is open. */
+  const [exporting, setExporting] = useState<number | null>(null);
+  const exportDraft = (includeSamples: boolean) => {
     const { graph } = store.getState();
     const exportedAt = new Date().toISOString();
-    const { text, removed } = serializeWorkflow({ name, graph }, exportedAt, nodeRegistry);
+    const { text, removed, samples } = serializeWorkflow(
+      { name, graph },
+      exportedAt,
+      nodeRegistry,
+      { includeSamples },
+    );
     downloadTextFile(toFileName(name), text);
-    if (removed) toast.info(`Downloaded without ${removed} sensitive header(s)`);
-    const samples = countSamples(graph);
-    if (samples) toast.info(`The file includes sample output you edited (${samples})`);
+    if (removed || samples) toast.info(`Downloaded${leftOut(removed, samples)}`);
+  };
+  const download = () => {
+    const samples = countSamples(store.getState().graph);
+    if (samples) setExporting(samples);
+    else exportDraft(false);
   };
 
   return (
@@ -132,6 +143,15 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         </div>
         <ConfigPanel />
       </div>
+      {exporting !== null && (
+        <ExportDialog
+          name={name}
+          samples={exporting}
+          onExport={exportDraft}
+          onClose={() => setExporting(null)}
+          onCloseAutoFocus={() => {}}
+        />
+      )}
     </main>
   );
 }

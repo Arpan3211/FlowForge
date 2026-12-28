@@ -14,3 +14,12 @@ export function toFileName(name: string): string {
     .replace(/^-+|-+$/g, "");
   return `${slug || "workflow"}.flowforge.json`;
 }
+
+/** The end of a sentence saying what an exported file does not hold. */
+export function leftOut(headers: number, samples: number): string {
+  const parts = [
+    headers && `${headers} sensitive header(s)`,
+    samples && `${samples} sample output(s)`,
+  ].filter(Boolean);
+  return parts.length ? ` without ${parts.join(" and ")}` : "";
+}

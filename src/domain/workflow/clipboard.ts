@@ -7,18 +7,21 @@ import { stripSensitiveHeaders } from "./headers";
 import { referencedKeys } from "./references";
 import { edgeIdSchema, nodeIdSchema, workflowGraphSchema } from "./schema";
 import type { NodeId, WorkflowEdge, WorkflowGraph, WorkflowNode } from "./types";
+import { countSamples, withoutSamples } from "./versions";
 
 const FORMAT = "flowforge.clipboard";
 const PASTE_OFFSET = 40;
 const payloadSchema = z.object({ format: z.literal(FORMAT), graph: workflowGraphSchema });
 
 export interface Copied {
-  /** Safe for the system clipboard: sensitive headers removed. */
+  /** Safe for the system clipboard: no sensitive headers or sample output. */
   text: string;
   /** Complete, to be kept in memory only. */
   fragment: WorkflowGraph;
   /** How many sensitive headers `text` leaves out. */
   removed: number;
+  /** How many sample outputs `text` leaves out. */
+  samples: number;
 }
 
 /** The chosen nodes and the connections between them, or null if none. */
@@ -37,11 +40,12 @@ export function copySelection(
     nodes: Object.fromEntries(nodes.map((node) => [node.id, node])),
     edges: Object.fromEntries(edges.map((edge) => [edge.id, edge])),
   };
-  const safe = stripSensitiveHeaders(fragment, catalog);
+  const safe = stripSensitiveHeaders(withoutSamples(fragment), catalog);
   return {
     text: JSON.stringify({ format: FORMAT, graph: safe.graph }),
     fragment,
     removed: safe.removed,
+    samples: countSamples(fragment),
   };
 }
 

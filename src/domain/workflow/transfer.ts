@@ -4,6 +4,7 @@ import { findTypeProblem } from "./connections";
 import { workflowGraphSchema, workflowNameSchema } from "./schema";
 import { stripSensitiveHeaders } from "./headers";
 import type { WorkflowGraph } from "./types";
+import { countSamples, withoutSamples } from "./versions";
 
 export const FILE_FORMAT = "flowforge.workflow";
 export const SCHEMA_VERSION = 1;
@@ -28,13 +29,18 @@ export type ImportResult =
   | { ok: true; workflow: ImportedWorkflow }
   | { ok: false; error: string };
 
-/** Sensitive headers are removed; `removed` says how many. */
+/**
+ * Sensitive headers are always removed, and sample output unless asked for:
+ * it may hold a pasted API response. `removed` and `samples` count what was
+ * left out.
+ */
 export function serializeWorkflow(
   { name, graph }: ImportedWorkflow,
   exportedAt: string,
   catalog: NodeCatalog,
-): { text: string; removed: number } {
-  const safe = stripSensitiveHeaders(graph, catalog);
+  { includeSamples = false } = {},
+): { text: string; removed: number; samples: number } {
+  const safe = stripSensitiveHeaders(includeSamples ? graph : withoutSamples(graph), catalog);
   const file = {
     format: FILE_FORMAT,
     schemaVersion: SCHEMA_VERSION,
@@ -42,7 +48,8 @@ export function serializeWorkflow(
     exportedAt,
     graph: safe.graph,
   };
-  return { text: JSON.stringify(file, null, 2), removed: safe.removed };
+  const samples = includeSamples ? 0 : countSamples(graph);
+  return { text: JSON.stringify(file, null, 2), removed: safe.removed, samples };
 }
 
 /** Treats the file as untrusted input. */

@@ -11,7 +11,6 @@ import { checkConnection, type NewConnection } from "@/domain/workflow/connectio
 import { singleChangePath } from "@/domain/workflow/equal";
 import { createNode } from "@/domain/workflow/factory";
 import * as history from "@/domain/workflow/history";
-import { countSamples } from "@/domain/workflow/versions";
 import { layoutGraph, type Size } from "@/domain/workflow/layout";
 import { edgeIdSchema } from "@/domain/workflow/schema";
 import type { EdgeId, NodeId, WorkflowGraph } from "@/domain/workflow/types";
@@ -200,8 +199,7 @@ export function createEditorStore({
         const copied = copySelection(get().graph, get().selectedNodes, catalog);
         if (!copied) return null;
         lastCopy = copied;
-        const samples = countSamples(copied.fragment);
-        return { text: copied.text, removed: copied.removed, samples };
+        return { text: copied.text, removed: copied.removed, samples: copied.samples };
       },
 
       // Straight from the graph, so the last real copy is not disturbed.

@@ -7,7 +7,7 @@ import { copyName } from "@/domain/workflow/naming";
 import { MAX_FILE_BYTES, parseWorkflowFile, serializeWorkflow } from "@/domain/workflow/transfer";
 import { countSamples } from "@/domain/workflow/versions";
 import type { WorkflowSummary } from "@/domain/workflow/types";
-import { downloadTextFile, toFileName } from "@/lib/download";
+import { downloadTextFile, leftOut, toFileName } from "@/lib/download";
 import { nodeRegistry } from "@/nodes/registry";
 
 const message = (error: unknown) =>
@@ -57,20 +57,27 @@ export function useWorkflowActions(refresh: () => Promise<void>) {
           return `Deleted “${name}”`;
         }),
 
-      exportFile: ({ id, name }: WorkflowSummary) =>
+      /** How many sample outputs the draft holds, or null if it cannot be read. */
+      countSampleOutputs: async ({ id }: WorkflowSummary) => {
+        try {
+          return countSamples((await repository.get(id)).draft.graph);
+        } catch (error) {
+          toast.error("Could not export the workflow", { description: message(error) });
+          return null;
+        }
+      },
+
+      exportFile: ({ id, name }: WorkflowSummary, includeSamples: boolean) =>
         run("Could not export the workflow", async () => {
           const { draft } = await repository.get(id);
-          const { text, removed } = serializeWorkflow(
+          const { text, removed, samples } = serializeWorkflow(
             { name, graph: draft.graph },
             new Date().toISOString(),
             nodeRegistry,
+            { includeSamples },
           );
           downloadTextFile(toFileName(name), text);
-          const notes = [
-            removed && `without ${removed} sensitive header(s)`,
-            countSamples(draft.graph) && `with sample output you edited`,
-          ].filter(Boolean);
-          return [`Exported “${name}”`, ...notes].join(", ").replace(", ", " ");
+          return `Exported “${name}”${leftOut(removed, samples)}`;
         }),
 
       importFile: (file: File) =>

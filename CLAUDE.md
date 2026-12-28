@@ -186,8 +186,9 @@ Validation and publishing
   repository publishes the stored draft only if its revision still matches.
 - Versions are immutable: the repository has no way to change one. They are
   deleted with their workflow.
-- Sample output is never published. Export and copy include it and say so.
-  Restoring keeps the draft's samples.
+- Sample output is never published or copied to the clipboard, and is exported
+  only if the user ticks the unchecked option. Restoring keeps the draft's
+  samples. The raw download of a damaged workflow is recovery, so it keeps them.
 - Restore is an undoable command, saved by autosave. It asks first when no
   version holds the current draft.
 

@@ -91,3 +91,26 @@ describe("sensitive headers", () => {
     expect(JSON.stringify(graph)).toContain("s3cret-1");
   });
 });
+
+describe("sample output leaving the app", () => {
+  const graph = graphOf(["a"]);
+  Object.values(graph.nodes)[0]!.sampleOutput = { note: "pasted-response" };
+  const workflow = { name: "n", graph };
+
+  it("is left out of exports unless asked for", () => {
+    const plain = serializeWorkflow(workflow, "now", testCatalog);
+    expect(plain.text).not.toContain("pasted-response");
+    expect(plain.samples).toBe(1);
+
+    const full = serializeWorkflow(workflow, "now", testCatalog, { includeSamples: true });
+    expect(full.text).toContain("pasted-response");
+    expect(full.samples).toBe(0);
+  });
+
+  it("is left out of the clipboard but kept for pasting in this tab", () => {
+    const copied = copySelection(graph, new Set(Object.values(graph.nodes).map((n) => n.id)), testCatalog)!;
+    expect(copied.text).not.toContain("pasted-response");
+    expect(copied.samples).toBe(1);
+    expect(Object.values(copied.fragment.nodes)[0]!.sampleOutput).toEqual({ note: "pasted-response" });
+  });
+});

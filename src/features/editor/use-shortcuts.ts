@@ -91,7 +91,9 @@ export function useShortcuts({ save, autoLayout }: Actions) {
         });
       }
       if (copied.samples) {
-        toast.info(`The copy includes sample output you edited (${copied.samples})`);
+        toast.info(`Copied without ${copied.samples} sample output(s)`, {
+          description: "Pasting in this tab keeps them.",
+        });
       }
       if (event.type === "cut") store.getState().removeSelection();
     };
