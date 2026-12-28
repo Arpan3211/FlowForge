@@ -1,7 +1,11 @@
 import type { EdgeChange, NodeChange } from "@xyflow/react";
 import { createStore } from "zustand/vanilla";
-import type { NodeCatalog } from "@/domain/workflow/catalog";
-import { copySelection, preparePaste, readClipboard } from "@/domain/workflow/clipboard";
+import {
+  copySelection,
+  preparePaste,
+  readClipboard,
+  type Copied,
+} from "@/domain/workflow/clipboard";
 import type { Command, Position } from "@/domain/workflow/commands";
 import { checkConnection, type NewConnection } from "@/domain/workflow/connections";
 import { createNode } from "@/domain/workflow/factory";
@@ -26,7 +30,7 @@ export interface EditorState extends history.History {
   onEdgesChange(changes: Iterable<EdgeChange>): void;
   /** Returns why the connection was refused, or null when it was made. */
   connect(connection: NewConnection): string | null;
-  addNode(definition: NodeDefinition, position: Position): void;
+  addNode(definition: NodeDefinition, defaultName: string, position: Position): void;
   selectAll(): void;
   clearSelection(): void;
   removeSelection(): void;
@@ -38,9 +42,15 @@ export interface EditorState extends history.History {
 
 interface Options {
   graph: WorkflowGraph;
-  catalog: NodeCatalog;
+  catalog: ReadonlyMap<string, NodeDefinition>;
   createId?: () => string;
 }
+
+/**
+ * The last copy, complete. The system clipboard only gets the stripped text, so
+ * pasting within this tab keeps headers that never left the app.
+ */
+let lastCopy: Copied | null = null;
 
 /** Returns the same set when nothing changes, so subscribers stay quiet. */
 function toggle<T>(set: ReadonlySet<T>, changes: [T, boolean][]): ReadonlySet<T> {
@@ -135,8 +145,8 @@ export function createEditorStore({
         return null;
       },
 
-      addNode(definition, position) {
-        const node = createNode(get().graph, definition, position, createId);
+      addNode({ type, defaults }, defaultName, position) {
+        const node = createNode(get().graph, { type, defaults, defaultName }, position, createId);
         run({ type: "addElements", nodes: [node], edges: [] });
         select(new Set([node.id]), new Set());
       },
@@ -157,10 +167,14 @@ export function createEditorStore({
         select(new Set(), new Set());
       },
 
-      copy: () => copySelection(get().graph, get().selectedNodes),
+      copy() {
+        const copied = copySelection(get().graph, get().selectedNodes, catalog);
+        if (copied) lastCopy = copied;
+        return copied?.text ?? null;
+      },
 
       paste(text) {
-        const fragment = readClipboard(text, catalog);
+        const fragment = text === lastCopy?.text ? lastCopy.fragment : readClipboard(text, catalog);
         if (!fragment) return false;
         const { nodes, edges } = preparePaste(get().graph, fragment, createId);
         run({ type: "addElements", nodes, edges });

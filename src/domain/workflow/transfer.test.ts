@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { MAX_CONFIG_DEPTH } from "./schema";
-import { nodeRegistry } from "@/nodes/registry";
-import { graphOf } from "./test-fixtures";
+import { graphOf, testCatalog } from "./test-fixtures";
+import { copySelection } from "./clipboard";
+import { isSensitiveEntry, isSensitiveHeader, maskHeaders, MASK } from "./headers";
+import { stringifyRaw } from "./raw-json";
 import { parseWorkflowFile, serializeWorkflow } from "./transfer";
 
 const workflow = { name: "Orders", graph: graphOf(["a", "b"], [["a", "b"]]) };
-const file = serializeWorkflow(workflow, "2026-01-01T00:00:00.000Z");
+const file = serializeWorkflow(workflow, "2026-01-01T00:00:00.000Z", testCatalog).text;
 const edit = (patch: object) => JSON.stringify({ ...JSON.parse(file), ...patch });
 const errorFor = (text: string) => {
-  const result = parseWorkflowFile(text, nodeRegistry);
+  const result = parseWorkflowFile(text, testCatalog);
   return result.ok ? null : result.error;
 };
 
 describe("workflow files", () => {
   it("round-trips a workflow", () => {
-    expect(parseWorkflowFile(file, nodeRegistry)).toEqual({ ok: true, workflow });
+    expect(parseWorkflowFile(file, testCatalog)).toEqual({ ok: true, workflow });
   });
 
   it("explains why a file is rejected", () => {
@@ -43,5 +45,49 @@ describe("workflow files", () => {
     const unknown = JSON.parse(file);
     unknown.graph.nodes.a.type = "nonsense";
     expect(errorFor(JSON.stringify(unknown))).toBe("Unknown node type “nonsense”.");
+  });
+});
+
+describe("sensitive headers", () => {
+  const headers = [
+    { name: "Authorization", value: "Bearer s3cret-1" },
+    { name: "X-API-Key", value: "s3cret-2" },
+    { name: "Cookie", value: "s3cret-3" },
+    { name: "Accept", value: "application/json" },
+  ];
+  const graph = graphOf(["a"]);
+  Object.assign(Object.values(graph.nodes)[0]!, { type: "http_request", config: { headers } });
+  const ids = new Set(Object.values(graph.nodes).map((node) => node.id));
+
+  it("recognises secret-bearing names only", () => {
+    for (const name of ["authorization", "Set-Cookie", "x-auth-token", "Api_Key", "X-Secret"]) {
+      expect(isSensitiveHeader(name), name).toBe(true);
+    }
+    for (const name of ["Accept", "Content-Type", "X-Author", "User-Agent"]) {
+      expect(isSensitiveHeader(name), name).toBe(false);
+    }
+  });
+
+  it("masks values for display and logs", () => {
+    expect(maskHeaders(headers).map((header) => header.value)).toEqual([
+      MASK,
+      MASK,
+      MASK,
+      "application/json",
+    ]);
+  });
+
+  it("never leaves the app in an export, the clipboard or a raw download", () => {
+    const exported = serializeWorkflow({ name: "n", graph }, "now", testCatalog);
+    const copied = copySelection(graph, ids, testCatalog)!;
+    const raw = stringifyRaw({ draft: { graph } }, isSensitiveEntry);
+
+    for (const text of [exported.text, copied.text, raw]) {
+      expect(text).not.toContain("s3cret");
+      expect(text).toContain("application/json");
+    }
+    expect(exported.removed).toBe(3);
+    // The stored graph itself is untouched.
+    expect(JSON.stringify(graph)).toContain("s3cret-1");
   });
 });

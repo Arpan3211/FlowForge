@@ -2,6 +2,13 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+const UI_PACKAGES = ["react", "react-*", "next", "next/*", "lucide-react", "@xyflow/*"];
+const UI_FOLDERS = ["@/app/*", "@/features/*", "@/components/*", "@/lib/*"];
+
+const restrict = (group, message) => ({
+  "no-restricted-imports": ["error", { patterns: [{ group, message }] }],
+});
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -14,33 +21,21 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // The domain layer is pure TypeScript: no UI, state or storage.
+    // The domain layer is pure TypeScript. Node definitions reach it only as
+    // arguments typed by domain/workflow/catalog.ts.
     files: ["src/domain/**/*.ts"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [
-                "react",
-                "react-*",
-                "next",
-                "next/*",
-                "zustand",
-                "dexie",
-                "@xyflow/*",
-                "@/app/*",
-                "@/features/*",
-                "@/components/*",
-                "@/data/*",
-              ],
-              message: "src/domain must stay free of UI and storage code.",
-            },
-          ],
-        },
-      ],
-    },
+    rules: restrict(
+      [...UI_PACKAGES, ...UI_FOLDERS, "zustand", "dexie", "@/data/*", "@/nodes/*", "**/nodes/*"],
+      "src/domain must stay free of UI, storage and the node registry.",
+    ),
+  },
+  {
+    // The behaviour half of each node type: no icons, labels or components.
+    files: ["src/nodes/**/definition.ts", "src/nodes/registry.ts", "src/nodes/operators.ts"],
+    rules: restrict(
+      [...UI_PACKAGES, ...UI_FOLDERS, "./ui", "**/ui", "**/ui-registry"],
+      "Node definitions hold behaviour only; put UI metadata in ui.ts.",
+    ),
   },
   globalIgnores([
     ".next/**",

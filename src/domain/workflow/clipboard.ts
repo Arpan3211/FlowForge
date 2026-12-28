@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { NodeCatalog } from "./catalog";
 import { findTypeProblem } from "./connections";
 import { nextKey, usedKeys } from "./factory";
+import { stripSensitiveHeaders } from "./headers";
 import { edgeIdSchema, nodeIdSchema, workflowGraphSchema } from "./schema";
 import type { NodeId, WorkflowEdge, WorkflowGraph, WorkflowNode } from "./types";
 
@@ -9,21 +10,31 @@ const FORMAT = "flowforge.clipboard";
 const PASTE_OFFSET = 40;
 const payloadSchema = z.object({ format: z.literal(FORMAT), graph: workflowGraphSchema });
 
+export interface Copied {
+  /** Safe for the system clipboard: sensitive headers removed. */
+  text: string;
+  /** Complete, to be kept in memory only. */
+  fragment: WorkflowGraph;
+}
+
 /** The chosen nodes and the connections between them, or null if none. */
-export function copySelection(graph: WorkflowGraph, ids: ReadonlySet<NodeId>): string | null {
+export function copySelection(
+  graph: WorkflowGraph,
+  ids: ReadonlySet<NodeId>,
+  catalog: NodeCatalog,
+): Copied | null {
   const nodes = Object.values(graph.nodes).filter((node) => ids.has(node.id));
   if (nodes.length === 0) return null;
 
   const edges = Object.values(graph.edges).filter(
     (edge) => ids.has(edge.source) && ids.has(edge.target),
   );
-  return JSON.stringify({
-    format: FORMAT,
-    graph: {
-      nodes: Object.fromEntries(nodes.map((node) => [node.id, node])),
-      edges: Object.fromEntries(edges.map((edge) => [edge.id, edge])),
-    },
-  });
+  const fragment: WorkflowGraph = {
+    nodes: Object.fromEntries(nodes.map((node) => [node.id, node])),
+    edges: Object.fromEntries(edges.map((edge) => [edge.id, edge])),
+  };
+  const safe = stripSensitiveHeaders(fragment, catalog).graph;
+  return { text: JSON.stringify({ format: FORMAT, graph: safe }), fragment };
 }
 
 /** Clipboard text can come from anywhere, so it is validated like an import. */

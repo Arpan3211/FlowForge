@@ -1,3 +1,4 @@
+import type { NodeCatalog, NodeTypeInfo } from "./catalog";
 import { workflowGraphSchema } from "./schema";
 import type { WorkflowGraph } from "./types";
 
@@ -25,3 +26,13 @@ export function graphOf(ids: string[], links: [string, string][] = []): Workflow
   );
   return workflowGraphSchema.parse({ nodes, edges });
 }
+
+const types: NodeTypeInfo[] = [
+  { type: "manual_trigger", hasInput: false, outputs: ["out"] },
+  { type: "delay", hasInput: true, outputs: ["out"] },
+  { type: "condition", hasInput: true, outputs: ["true", "false"] },
+  { type: "http_request", hasInput: true, outputs: ["out"], headerKeys: ["headers"] },
+];
+
+/** A stand-in for the registry, which the domain cannot import. */
+export const testCatalog: NodeCatalog = new Map(types.map((info) => [info.type, info]));

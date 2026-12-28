@@ -46,7 +46,7 @@ function checkEnds(
   const to = graph.nodes[target];
   if (!from || !to) return blocked("Both nodes must exist.");
   if (source === target) return blocked("A node cannot connect to itself.");
-  if (!catalog.get(from.type)?.outputs.some((port) => port.id === sourcePort)) {
+  if (!catalog.get(from.type)?.outputs.includes(sourcePort)) {
     return blocked(`“${from.name}” has no such output.`);
   }
   if (!catalog.get(to.type)?.hasInput) return blocked(`“${to.name}” cannot have an input.`);

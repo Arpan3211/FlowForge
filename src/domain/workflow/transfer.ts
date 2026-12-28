@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { NodeCatalog } from "./catalog";
 import { findTypeProblem } from "./connections";
 import { workflowGraphSchema, workflowNameSchema } from "./schema";
+import { stripSensitiveHeaders } from "./headers";
 import type { WorkflowGraph } from "./types";
 
 export const FILE_FORMAT = "flowforge.workflow";
@@ -27,18 +28,21 @@ export type ImportResult =
   | { ok: true; workflow: ImportedWorkflow }
   | { ok: false; error: string };
 
+/** Sensitive headers are removed; `removed` says how many. */
 export function serializeWorkflow(
   { name, graph }: ImportedWorkflow,
   exportedAt: string,
-): string {
+  catalog: NodeCatalog,
+): { text: string; removed: number } {
+  const safe = stripSensitiveHeaders(graph, catalog);
   const file = {
     format: FILE_FORMAT,
     schemaVersion: SCHEMA_VERSION,
     name,
     exportedAt,
-    graph,
+    graph: safe.graph,
   };
-  return JSON.stringify(file, null, 2);
+  return { text: JSON.stringify(file, null, 2), removed: safe.removed };
 }
 
 /** Treats the file as untrusted input. */

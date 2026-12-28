@@ -8,6 +8,7 @@ import { DeleteDialog } from "@/components/delete-dialog";
 import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { useRepository } from "@/data/repository-provider";
+import { isSensitiveEntry } from "@/domain/workflow/headers";
 import { stringifyRaw } from "@/domain/workflow/raw-json";
 import { downloadTextFile } from "@/lib/download";
 
@@ -19,7 +20,7 @@ export function DamagedWorkflow({ id, reason }: { id: string; reason: string }) 
 
   const download = async () => {
     try {
-      downloadTextFile(`${id}.raw.json`, stringifyRaw(await repository.getRaw(id)));
+      downloadTextFile(`${id}.raw.json`, stringifyRaw(await repository.getRaw(id), isSensitiveEntry));
     } catch {
       toast.error("Could not read the stored data");
     }

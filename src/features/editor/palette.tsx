@@ -3,6 +3,7 @@
 import { memo, type DragEvent } from "react";
 import type { NodeDefinition } from "@/nodes/definition";
 import { nodeRegistry } from "@/nodes/registry";
+import { nodeUi } from "@/nodes/ui-registry";
 
 export const NODE_DRAG_TYPE = "application/flowforge-node";
 
@@ -23,7 +24,10 @@ export const Palette = memo(function Palette({
 }: {
   onAdd: (definition: NodeDefinition) => void;
 }) {
-  const definitions = [...nodeRegistry.values()];
+  const entries = [...nodeRegistry.values()].map((definition) => ({
+    definition,
+    ui: nodeUi(definition.type),
+  }));
 
   return (
     <nav aria-label="Node palette" className="w-52 shrink-0 overflow-y-auto border-r p-3">
@@ -31,20 +35,20 @@ export const Palette = memo(function Palette({
         <section key={category} className="mb-4">
           <h2 className="mb-1 text-xs font-medium text-muted-foreground">{title}</h2>
           <ul className="grid gap-1">
-            {definitions
-              .filter((definition) => definition.category === category)
-              .map((definition) => (
+            {entries
+              .filter(({ ui }) => ui.category === category)
+              .map(({ definition, ui }) => (
                 <li key={definition.type}>
                   <button
                     type="button"
                     draggable
                     onDragStart={startDrag(definition.type)}
                     onClick={() => onAdd(definition)}
-                    title={definition.description}
+                    title={ui.description}
                     className="flex w-full cursor-grab items-center gap-2 rounded-lg border bg-card px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
-                    <definition.icon aria-hidden className="size-4 text-muted-foreground" />
-                    {definition.label}
+                    <ui.icon aria-hidden className="size-4 text-muted-foreground" />
+                    {ui.label}
                   </button>
                 </li>
               ))}

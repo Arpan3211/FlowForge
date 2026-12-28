@@ -4,7 +4,11 @@ type Task = { text: string } | { value: unknown } | { leave: object };
  * JSON for data that failed validation, used to rescue it. Unlike
  * JSON.stringify it survives any depth, cycles and BigInt.
  */
-export function stringifyRaw(input: unknown): string {
+export function stringifyRaw(
+  input: unknown,
+  /** Array entries to leave out. */
+  omit: (entry: unknown) => boolean = () => false,
+): string {
   const out: string[] = [];
   const open = new Set<object>();
   const tasks: Task[] = [{ value: input }];
@@ -22,7 +26,9 @@ export function stringifyRaw(input: unknown): string {
       else {
         open.add(value);
         const isArray = Array.isArray(value);
-        const entries: [string, unknown][] = Object.entries(value);
+        const entries: [string, unknown][] = Object.entries(value).filter(
+          ([, child]) => !(isArray && omit(child)),
+        );
         out.push(isArray ? "[" : "{");
         // Pushed in reverse, because the stack pops the last one first.
         tasks.push({ leave: value }, { text: isArray ? "]" : "}" });

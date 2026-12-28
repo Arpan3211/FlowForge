@@ -109,11 +109,30 @@ Editor
   the editor and by the graph schema, so also on save and import.
 - Import and paste also reject unknown node types and ports, via a `NodeCatalog`
   passed into the domain.
-- To add a node type: one file in `src/nodes/` and one line in `registry.ts`.
+- To add a node type: a folder in `src/nodes/` with `definition.ts` and `ui.ts`,
+  one line in `registry.ts` and one in `ui-registry.ts` (the compiler insists).
 - Autosave is debounced with one write in flight. A revision conflict stops it.
 - Copy and paste use native clipboard events, so no permission is needed, and
   clipboard text is validated like an imported file.
 - `onlyRenderVisibleElements` is off; see `docs/performance.md`.
+
+Plan changes (requested before milestone 3)
+
+1. **Built.** Domain code gets node types only through the pure `NodeCatalog`
+   interface. Labels, icons and form layout live in each node's `ui.ts`. ESLint
+   blocks `src/domain/` from importing the registry or any UI, and blocks node
+   definitions from importing UI.
+2. **Not built (milestone 6, with tests).** Failure semantics, in
+   `docs/execution.md`.
+3. **Not built (milestone 6).** Join input is keyed by source node `key`, in
+   `docs/execution.md`.
+4. **Not built (milestone 6).** A `nodeCancelled` event, in `docs/execution.md`.
+5. **Not built (milestone 7).** Replay keeps unchanged node state referentially
+   equal and resumes from checkpoints, in `docs/execution.md`.
+6. **Partly built.** Sensitive headers are stripped from JSON export, clipboard
+   text and raw downloads, and masked in the editor (milestone 3). Masking in
+   run logs is milestone 6/7 and must use `maskHeaders`. Storage is not
+   encrypted, and the UI says so next to the headers field.
 
 Planned design (not built yet)
 

@@ -59,9 +59,15 @@ export function useWorkflowActions(refresh: () => Promise<void>) {
       exportFile: ({ id, name }: WorkflowSummary) =>
         run("Could not export the workflow", async () => {
           const { draft } = await repository.get(id);
-          const text = serializeWorkflow({ name, graph: draft.graph }, new Date().toISOString());
+          const { text, removed } = serializeWorkflow(
+            { name, graph: draft.graph },
+            new Date().toISOString(),
+            nodeRegistry,
+          );
           downloadTextFile(toFileName(name), text);
-          return `Exported “${name}”`;
+          return removed
+            ? `Exported “${name}” without ${removed} sensitive header(s)`
+            : `Exported “${name}”`;
         }),
 
       importFile: (file: File) =>

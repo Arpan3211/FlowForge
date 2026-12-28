@@ -1,15 +1,15 @@
 "use client";
 
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { CircleHelp } from "lucide-react";
 import { memo } from "react";
 import type { NodeId } from "@/domain/workflow/types";
 import { nodeRegistry } from "@/nodes/registry";
+import { nodeUi } from "@/nodes/ui-registry";
 import { cn } from "@/lib/utils";
 import type { FlowNode } from "./flow-adapter";
 import { useEditor } from "./store-context";
 
-const FALLBACK_PORTS = [{ id: "out", label: "Output" }];
+const FALLBACK_PORTS = ["out"];
 
 /** Draws any node type from its registry entry. */
 export const WorkflowNodeView = memo(function WorkflowNodeView({
@@ -20,7 +20,7 @@ export const WorkflowNodeView = memo(function WorkflowNodeView({
   if (!node) return null;
 
   const definition = nodeRegistry.get(node.type);
-  const Icon = definition?.icon ?? CircleHelp;
+  const ui = nodeUi(node.type);
   const outputs = definition?.outputs ?? FALLBACK_PORTS;
 
   return (
@@ -32,31 +32,32 @@ export const WorkflowNodeView = memo(function WorkflowNodeView({
       )}
     >
       {(definition?.hasInput ?? true) && <Handle type="target" position={Position.Left} />}
-      <Icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+      <ui.icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{node.name}</p>
         <p className="truncate text-xs text-muted-foreground">
-          {definition?.label ?? "Unknown node type"}
+          {ui.label}
         </p>
       </div>
       {outputs.map((port, index) => {
         const top = `${((index + 1) * 100) / (outputs.length + 1)}%`;
+        const label = ui.portLabels?.[port] ?? "Output";
         return (
-          <div key={port.id}>
+          <div key={port}>
             {outputs.length > 1 && (
               <span
                 className="absolute right-2 -translate-y-1/2 text-[10px] text-muted-foreground"
                 style={{ top }}
               >
-                {port.label}
+                {label}
               </span>
             )}
             <Handle
               type="source"
-              id={port.id}
+              id={port}
               position={Position.Right}
               style={{ top }}
-              aria-label={port.label}
+              aria-label={label}
             />
           </div>
         );

@@ -98,4 +98,18 @@ describe("editor store", () => {
     state().onEdgesChange(new EdgeChangeset([{ id: "x", type: "select", selected: false }]));
     expect(calls).toBe(0);
   });
+
+  it("keeps secret headers when pasting, though the clipboard never gets them", () => {
+    const { state } = setup(["a"]);
+    Object.assign(state().graph.nodes[id("a")]!, {
+      type: "http_request",
+      config: { headers: [{ name: "Authorization", value: "Bearer s3cret" }] },
+    });
+    state().selectAll();
+    const text = state().copy()!;
+
+    expect(text).not.toContain("s3cret");
+    state().paste(text);
+    expect(JSON.stringify(Object.values(state().graph.nodes)[1]?.config)).toContain("s3cret");
+  });
 });

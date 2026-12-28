@@ -11,6 +11,7 @@ import type { Workflow } from "@/domain/workflow/types";
 import { downloadTextFile, toFileName } from "@/lib/download";
 import type { NodeDefinition } from "@/nodes/definition";
 import { nodeRegistry } from "@/nodes/registry";
+import { nodeUi } from "@/nodes/ui-registry";
 import { Canvas } from "./canvas";
 import { Palette } from "./palette";
 import { SaveStatusBadge } from "./save-status";
@@ -65,14 +66,16 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         position.x += 32;
         position.y += 32;
       }
-      store.getState().addNode(definition, position);
+      store.getState().addNode(definition, nodeUi(definition.type).label, position);
     },
     [store, flow],
   );
 
   const download = () => {
     const { graph } = store.getState();
-    downloadTextFile(toFileName(name), serializeWorkflow({ name, graph }, new Date().toISOString()));
+    const exportedAt = new Date().toISOString();
+    const { text } = serializeWorkflow({ name, graph }, exportedAt, nodeRegistry);
+    downloadTextFile(toFileName(name), text);
   };
 
   return (

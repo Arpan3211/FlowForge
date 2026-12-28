@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { nodeRegistry } from "@/nodes/registry";
 import { checkConnection, findTypeProblem } from "./connections";
-import { graphOf } from "./test-fixtures";
+import { graphOf, testCatalog } from "./test-fixtures";
 import type { NodeId } from "./types";
 
 const graph = graphOf(["a", "b", "c"], [["a", "b"], ["b", "c"]]);
 const check = (source: string, target: string, sourcePort = "out") => {
-  const result = checkConnection(graph, nodeRegistry, {
+  const result = checkConnection(graph, testCatalog, {
     source: source as NodeId,
     target: target as NodeId,
     sourcePort,
@@ -30,6 +29,6 @@ describe("checkConnection", () => {
   it("blocks input on triggers", () => {
     const withTrigger = structuredClone(graph);
     Object.values(withTrigger.nodes)[2]!.type = "manual_trigger";
-    expect(findTypeProblem(withTrigger, nodeRegistry)).toMatch(/cannot have an input/);
+    expect(findTypeProblem(withTrigger, testCatalog)).toMatch(/cannot have an input/);
   });
 });

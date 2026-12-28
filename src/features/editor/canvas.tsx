@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { checkConnection, type NewConnection } from "@/domain/workflow/connections";
 import type { NodeId } from "@/domain/workflow/types";
 import { nodeRegistry } from "@/nodes/registry";
+import { nodeUi } from "@/nodes/ui-registry";
 import { createEdgeAdapter, createNodeAdapter } from "./flow-adapter";
 import { NODE_DRAG_TYPE } from "./palette";
 import { useEditor, useEditorStore } from "./store-context";
@@ -102,7 +103,7 @@ export function Canvas() {
     if (!definition) return;
     event.preventDefault();
     const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-    store.getState().addNode(definition, position);
+    store.getState().addNode(definition, nodeUi(definition.type).label, position);
   };
 
   return (

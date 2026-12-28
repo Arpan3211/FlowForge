@@ -21,13 +21,14 @@ export const usedKeys = (graph: WorkflowGraph) =>
 
 interface NewNode {
   type: string;
-  label: string;
+  /** Numbered to give each node a readable name. */
+  defaultName: string;
   defaults: WorkflowNode["config"];
 }
 
 export function createNode(
   graph: WorkflowGraph,
-  { type, label, defaults }: NewNode,
+  { type, defaultName, defaults }: NewNode,
   position: Position,
   createId: () => string,
 ): WorkflowNode {
@@ -37,7 +38,7 @@ export function createNode(
     id: nodeIdSchema.parse(createId()),
     type,
     key,
-    name: number === "1" ? label : `${label} ${number}`,
+    name: number === "1" ? defaultName : `${defaultName} ${number}`,
     position,
     config: structuredClone(defaults),
     policy: { ...DEFAULT_POLICY },
