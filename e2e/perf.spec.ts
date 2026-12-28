@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 /** Opt in with `PERF=1 npm run e2e -- perf`. Prints timings; see docs/performance.md. */
@@ -110,7 +111,7 @@ function runnableFile(count: number, durationMs: number) {
   return JSON.stringify(file);
 }
 
-test("500 nodes, live run and replay", async ({ page }) => {
+test("500 nodes, live run and replay", async ({ page, browser }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto("/");
@@ -138,6 +139,9 @@ test("500 nodes, live run and replay", async ({ page }) => {
 
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await longTasks();
+  // TRACE=file.json saves a trace to open in the DevTools performance panel.
+  const trace = process.env.TRACE;
+  if (trace) await browser.startTracing(page, { categories: ["devtools.timeline", "toplevel"] });
   const results: Record<string, unknown> = {};
   results.liveRunMs = await timed(async () => {
     await page.getByRole("button", { name: "Start run" }).click();
@@ -146,6 +150,7 @@ test("500 nodes, live run and replay", async ({ page }) => {
     });
   });
   results.liveLongTasks = await longTasks();
+  if (trace) writeFileSync(trace, await browser.stopTracing());
 
   // Jumps across the whole run, and single steps, each timed to the next frame.
   const slider = page.getByRole("slider", { name: "Replay position" });

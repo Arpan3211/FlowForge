@@ -24,12 +24,18 @@ const systemClock: Clock = {
 /** How often a run in progress is written, in case the tab closes. */
 const SAVE_EVERY_MS = 1000;
 
+/**
+ * How often the screen catches up with a run. Redrawing a large graph on every
+ * frame kept compositing busy; ten times a second still reads as live.
+ */
+const SHOW_EVERY_MS = 100;
+
 /** Unmasked values for retrying. In memory only, so a reload forgets them. */
 const rawRuns = new Map<string, RawRun>();
 export const rawRunOf = (runId: string) => rawRuns.get(runId);
 
 export interface RunProgress {
-  /** Events so far, updated at most once a frame. */
+  /** Events so far, updated at most every `SHOW_EVERY_MS`. */
   length: number;
   done: boolean;
 }
@@ -78,10 +84,10 @@ export function useRun(workflowId: string) {
       rawRuns.set(id, { graph: request.graph, outputs });
       for (const old of [...rawRuns.keys()].slice(0, -MAX_RUNS)) rawRuns.delete(old);
 
-      let frame = 0;
+      let pending = 0;
       const refresh = (done: boolean) => {
-        cancelAnimationFrame(frame);
-        frame = 0;
+        window.clearTimeout(pending);
+        pending = 0;
         progress.setState({ length: log.events.length, done });
       };
 
@@ -127,7 +133,7 @@ export function useRun(workflowId: string) {
         remember: (nodeId, result) => outputs.set(nodeId, result),
         emit(event) {
           log.append(event);
-          frame ||= requestAnimationFrame(() => refresh(false));
+          pending ||= window.setTimeout(() => refresh(false), SHOW_EVERY_MS);
         },
       });
       setCurrent(handle);

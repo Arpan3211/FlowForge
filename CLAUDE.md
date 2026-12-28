@@ -205,7 +205,10 @@ Monitoring
 
 - Live view, history and replay share one run log (`run-log.ts`). A view store
   holds the state at the replay position; each card selects only its own node.
-- Events are flushed to the UI at most once a frame.
+- Events reach the screen at most every 100 ms; once a frame kept compositing
+  busy at 500 nodes (`docs/performance.md`).
+- Long live lists are virtualized (`components/virtual-list.tsx`), with arrow
+  keys to reach every row.
 - The run view is a mode of the editor page on the run's snapshot graph. Editor
   shortcuts and clipboard are off there.
 - Run history is part of the repository interface and its contract test.
