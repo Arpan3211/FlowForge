@@ -145,7 +145,19 @@ describe("suggestions", () => {
     expect(labels("{{ ")).toContain("nodes");
     expect(labels("{{ nodes.")).toEqual(["http_1"]);
     expect(labels("{{ nodes.http_1.")).toEqual([".status", ".body"]);
-    expect(complete("{{ nodes.http_1.body.x", scope)?.options[2]?.insert).toBe('["x-id"]');
+    expect(complete("{{ nodes.http_1.body.x", scope)?.options[2]?.insert).toBe('["x-id"] }}');
+  });
+
+  it("closes the expression when a suggestion ends the path", () => {
+    const insert = (before: string, after = "") =>
+      complete(before, scope, after)?.options[0]?.insert;
+
+    expect(insert("{{ nodes.http_1.")).toBe(".status }}");
+    // There is more to choose inside an object.
+    expect(insert("{{ nodes.")).toBe("http_1");
+    expect(insert("{{ nodes.http_1.", " }} and more")).toBe(".status");
+    expect(insert("{{ upper(nodes.http_1.")).toBe(".status");
+    expect(insert("{{ nodes.http_1.", " then {{ 1 }}")).toBe(".status }}");
   });
 
   it("stays quiet outside an expression", () => {

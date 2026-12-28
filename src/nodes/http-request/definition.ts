@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineNode, parsedJson, SINGLE_OUTPUT } from "../definition";
+import { defineNode, parsedJson, textOf, SINGLE_OUTPUT } from "../definition";
 import { httpUrl, jsonText, namedValues, templateText, wholeNumber } from "../rules";
 
 export const httpRequest = defineNode({
@@ -7,6 +7,8 @@ export const httpRequest = defineNode({
   hasInput: true,
   outputs: SINGLE_OUTPUT,
   headerKeys: ["headers"],
+  literalKeys: ["mockBody"],
+  inactiveKeys: (config) => (["GET", "DELETE"].includes(textOf(config.method)) ? ["body"] : []),
   configSchema: z.object({
     method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
     url: httpUrl,

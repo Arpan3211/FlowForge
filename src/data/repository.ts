@@ -1,4 +1,11 @@
-import type { Draft, Workflow, WorkflowGraph, WorkflowSummary } from "@/domain/workflow/types";
+import type {
+  Draft,
+  Version,
+  VersionEntry,
+  Workflow,
+  WorkflowGraph,
+  WorkflowSummary,
+} from "@/domain/workflow/types";
 
 export interface NewWorkflow {
   name: string;
@@ -21,6 +28,22 @@ export interface WorkflowRepository {
   delete(id: string): Promise<void>;
   /** Fails with RevisionConflictError if someone else saved in the meantime. */
   saveDraft(id: string, expectedRevision: number, graph: WorkflowGraph): Promise<Draft>;
+  /**
+   * Copies the stored draft, without sample output, into the next version. Fails
+   * with RevisionConflictError unless the draft is still at `expectedRevision`.
+   * There is deliberately no way to change a version afterwards.
+   */
+  publish(id: string, expectedRevision: number): Promise<Version>;
+  /** Newest first. Never fails because of one bad record. */
+  listVersions(id: string): Promise<VersionEntry[]>;
+  getVersion(id: string, version: number): Promise<Version>;
+}
+
+export class VersionNotFoundError extends Error {
+  override name = "VersionNotFoundError";
+  constructor() {
+    super("This version does not exist.");
+  }
 }
 
 export class WorkflowNotFoundError extends Error {

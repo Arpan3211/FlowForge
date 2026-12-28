@@ -8,6 +8,8 @@ import { nodeUi } from "@/nodes/ui-registry";
 import { cn } from "@/lib/utils";
 import type { FlowNode } from "./flow-adapter";
 import { useEditor } from "./store-context";
+import { issuesOf } from "@/features/validation/issues";
+import { NodeBadge } from "@/features/validation/node-badge";
 
 const FALLBACK_PORTS = ["out"];
 
@@ -17,6 +19,8 @@ export const WorkflowNodeView = memo(function WorkflowNodeView({
   selected,
 }: NodeProps<FlowNode>) {
   const node = useEditor((state) => state.graph.nodes[id as NodeId]);
+  // A string, so a card re-renders only when its own counts change.
+  const issues = useEditor((state) => issuesOf(state.graph).counts.get(id as NodeId));
   if (!node) return null;
 
   const definition = nodeRegistry.get(node.type);
@@ -26,12 +30,13 @@ export const WorkflowNodeView = memo(function WorkflowNodeView({
   return (
     <div
       className={cn(
-        "flex min-h-16 w-52 items-center gap-3 rounded-xl border bg-card px-3 py-2 text-card-foreground shadow-sm",
+        "relative flex min-h-16 w-52 items-center gap-3 rounded-xl border bg-card px-3 py-2 text-card-foreground shadow-sm",
         selected && "border-ring ring-3 ring-ring/50",
         outputs.length > 1 && "pr-12",
       )}
     >
       {(definition?.hasInput ?? true) && <Handle type="target" position={Position.Left} />}
+      <NodeBadge counts={issues} />
       <ui.icon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0">
         <p className="truncate text-sm font-medium">{node.name}</p>

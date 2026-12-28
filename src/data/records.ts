@@ -1,11 +1,14 @@
 import {
   draftSchema,
+  versionSchema,
   workflowGraphSchema,
   workflowNameSchema,
   workflowSummarySchema,
 } from "@/domain/workflow/schema";
 import {
   emptyGraph,
+  type Version,
+  type VersionEntry,
   type Workflow,
   type WorkflowGraph,
   type WorkflowSummary,
@@ -16,7 +19,9 @@ import {
   WorkflowNotFoundError,
   type NewWorkflow,
   type RepositoryOptions,
+  VersionNotFoundError,
 } from "./repository";
+import { withoutSamples } from "@/domain/workflow/versions";
 
 // The read and write rules shared by every local store.
 
@@ -81,4 +86,35 @@ export function newWorkflow(
     },
     draft: { workflowId: id, revision: 1, graph: checked },
   };
+}
+
+/** The next version of a stored draft. `taken` holds the numbers in use. */
+export function newVersion(
+  { summary, draft }: Workflow,
+  taken: number[],
+  { now = () => new Date() }: RepositoryOptions,
+): Version {
+  return {
+    workflowId: summary.id,
+    version: Math.max(0, ...taken) + 1,
+    name: summary.name,
+    publishedAt: now().toISOString(),
+    graph: checkGraph(withoutSamples(draft.graph)),
+  };
+}
+
+export function readVersion(id: string, row: unknown): Version {
+  if (row === undefined) throw new VersionNotFoundError();
+  const result = versionSchema.safeParse(row);
+  if (!result.success) throw new CorruptWorkflowError(id, firstIssue(result.error));
+  return result.data;
+}
+
+export function versionEntries(rows: { version: number }[]): VersionEntry[] {
+  return rows
+    .map((row): VersionEntry => {
+      const result = versionSchema.safeParse(row);
+      return result.success ? result.data : { damaged: true, version: row.version };
+    })
+    .sort((a, b) => b.version - a.version);
 }

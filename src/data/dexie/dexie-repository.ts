@@ -1,6 +1,22 @@
 import { workflowNameSchema } from "@/domain/workflow/schema";
-import type { Draft, Workflow, WorkflowGraph, WorkflowSummary } from "@/domain/workflow/types";
-import { checkGraph, newestFirst, newWorkflow, readSummary, readWorkflow } from "../records";
+import type {
+  Draft,
+  Version,
+  VersionEntry,
+  Workflow,
+  WorkflowGraph,
+  WorkflowSummary,
+} from "@/domain/workflow/types";
+import {
+  checkGraph,
+  newestFirst,
+  newVersion,
+  newWorkflow,
+  readSummary,
+  readVersion,
+  readWorkflow,
+  versionEntries,
+} from "../records";
 import {
   RevisionConflictError,
   WorkflowNotFoundError,
@@ -30,7 +46,7 @@ export class DexieWorkflowRepository implements WorkflowRepository {
   async getRaw(id: string): Promise<unknown> {
     const record = await this.read(id);
     if (!record.summary && !record.draft) throw new WorkflowNotFoundError(id);
-    return record;
+    return { ...record, versions: await this.versionRows(id) };
   }
 
   async create(input: NewWorkflow): Promise<Workflow> {
@@ -51,9 +67,11 @@ export class DexieWorkflowRepository implements WorkflowRepository {
   }
 
   async delete(id: string): Promise<void> {
-    await this.db.transaction("rw", this.db.workflows, this.db.drafts, async () => {
-      await this.db.workflows.delete(id);
-      await this.db.drafts.delete(id);
+    const { workflows, drafts, versions } = this.db;
+    await this.db.transaction("rw", workflows, drafts, versions, async () => {
+      await workflows.delete(id);
+      await drafts.delete(id);
+      await versions.where("workflowId").equals(id).delete();
     });
   }
 
@@ -73,6 +91,32 @@ export class DexieWorkflowRepository implements WorkflowRepository {
       });
       return draft;
     });
+  }
+
+  publish(id: string, expectedRevision: number): Promise<Version> {
+    const { workflows, drafts, versions } = this.db;
+    return this.db.transaction("rw", workflows, drafts, versions, async () => {
+      const workflow = readWorkflow(id, await workflows.get(id), await drafts.get(id));
+      if (workflow.draft.revision !== expectedRevision) throw new RevisionConflictError(id);
+
+      const taken = (await this.versionRows(id)).map((row) => row.version);
+      const version = newVersion(workflow, taken, this.options);
+      // `add` refuses to overwrite, which keeps versions immutable.
+      await versions.add(version);
+      return version;
+    });
+  }
+
+  async listVersions(id: string): Promise<VersionEntry[]> {
+    return versionEntries(await this.versionRows(id));
+  }
+
+  async getVersion(id: string, version: number): Promise<Version> {
+    return readVersion(id, await this.db.versions.get([id, version]));
+  }
+
+  private versionRows(id: string) {
+    return this.db.versions.where("workflowId").equals(id).toArray();
   }
 
   private read(id: string) {

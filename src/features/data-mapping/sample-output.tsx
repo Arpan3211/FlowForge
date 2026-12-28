@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { defaultSample } from "@/domain/workflow/samples";
 import { sampleOutputSchema } from "@/domain/workflow/schema";
@@ -35,6 +35,12 @@ export function SampleOutput({ node }: { node: WorkflowNode }) {
   const parsed = parse(draft.text);
   const error = "error" in parsed ? parsed.error : undefined;
 
+  useEffect(() => {
+    const source = `sample:${node.id}`;
+    store.getState().setUnwritten(source, error ? `The sample output of “${node.name}” is not saved` : null);
+    return () => store.getState().setUnwritten(source, null);
+  }, [store, node.id, node.name, error]);
+
   const change = (text: string) => {
     const next = parse(text);
     if ("value" in next) {
@@ -51,6 +57,10 @@ export function SampleOutput({ node }: { node: WorkflowNode }) {
         <p className="text-xs text-muted-foreground">
           Sample data, not from a run. Later nodes use it for suggestions and previews.
           {overridden ? " You have edited it." : " Generated from this node’s settings."}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Edits are saved unencrypted and included in exports and copies, not in published versions.
+          Do not paste real secrets.
         </p>
         <CodeEditor
           value={draft.text}

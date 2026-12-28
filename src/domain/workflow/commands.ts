@@ -9,7 +9,9 @@ export type Command =
   | { type: "addElements"; nodes: WorkflowNode[]; edges: WorkflowEdge[] }
   | { type: "removeElements"; nodeIds: NodeId[]; edgeIds: EdgeId[] }
   | { type: "moveNodes"; positions: Record<NodeId, Position> }
-  | { type: "updateNode"; id: NodeId; patch: NodePatch };
+  | { type: "updateNode"; id: NodeId; patch: NodePatch }
+  /** Used to restore a published version. */
+  | { type: "replaceGraph"; graph: WorkflowGraph };
 
 export interface Applied {
   /** The same object as the input when nothing changed. */
@@ -103,5 +105,7 @@ export function applyCommand(graph: WorkflowGraph, command: Command): Applied {
       return moveNodes(graph, command.positions);
     case "updateNode":
       return updateNode(graph, command.id, command.patch);
+    case "replaceGraph":
+      return { graph: command.graph, inverse: { type: "replaceGraph", graph } };
   }
 }

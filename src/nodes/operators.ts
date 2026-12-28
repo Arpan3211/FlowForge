@@ -17,6 +17,9 @@ export type Operator = z.infer<typeof operatorSchema>;
 export const isUnary = (operator: unknown) =>
   operator === "isEmpty" || operator === "isNotEmpty";
 
+export const unaryInactiveKeys = (config: { operator?: unknown }) =>
+  isUnary(config.operator) ? ["right"] : [];
+
 export const comparisonShape = {
   left: requiredText("Enter a value to compare"),
   operator: operatorSchema,

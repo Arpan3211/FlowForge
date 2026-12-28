@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useRepository } from "@/data/repository-provider";
 import { copyName } from "@/domain/workflow/naming";
 import { MAX_FILE_BYTES, parseWorkflowFile, serializeWorkflow } from "@/domain/workflow/transfer";
+import { countSamples } from "@/domain/workflow/versions";
 import type { WorkflowSummary } from "@/domain/workflow/types";
 import { downloadTextFile, toFileName } from "@/lib/download";
 import { nodeRegistry } from "@/nodes/registry";
@@ -65,9 +66,11 @@ export function useWorkflowActions(refresh: () => Promise<void>) {
             nodeRegistry,
           );
           downloadTextFile(toFileName(name), text);
-          return removed
-            ? `Exported “${name}” without ${removed} sensitive header(s)`
-            : `Exported “${name}”`;
+          const notes = [
+            removed && `without ${removed} sensitive header(s)`,
+            countSamples(draft.graph) && `with sample output you edited`,
+          ].filter(Boolean);
+          return [`Exported “${name}”`, ...notes].join(", ").replace(", ", " ");
         }),
 
       importFile: (file: File) =>

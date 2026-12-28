@@ -58,7 +58,7 @@ export function CodeEditor({ ref, ...options }: Props) {
       const { scope } = latest.current;
       if (!scope) return null;
       const before = context.state.sliceDoc(0, context.pos);
-      const found = complete(before, scope);
+      const found = complete(before, scope, context.state.sliceDoc(context.pos));
       return (
         found && {
           from: found.from,

@@ -90,6 +90,9 @@ export function useShortcuts({ save, autoLayout }: Actions) {
           description: "Pasting in this tab keeps them.",
         });
       }
+      if (copied.samples) {
+        toast.info(`The copy includes sample output you edited (${copied.samples})`);
+      }
       if (event.type === "cut") store.getState().removeSelection();
     };
     const onPaste = (event: ClipboardEvent) => {

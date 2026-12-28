@@ -31,6 +31,9 @@ export function ConfigPanel() {
     state.selectedNodes.size === 1 ? [...state.selectedNodes][0] : undefined,
   );
   const node = useEditor((state) => (id ? state.graph.nodes[id] : undefined));
+  // Picking an issue opens a collapsed panel.
+  const focusing = useEditor((state) => state.focusRequest !== null);
+  if (focusing && collapsed) setCollapsed(false);
   const definition = node && nodeRegistry.get(node.type);
 
   const Icon = collapsed ? PanelRightOpen : PanelRightClose;

@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type {
   draftSchema,
+  versionSchema,
   edgeIdSchema,
   executionPolicySchema,
   nodeIdSchema,
@@ -18,6 +19,12 @@ export type WorkflowEdge = z.infer<typeof workflowEdgeSchema>;
 export type WorkflowGraph = z.infer<typeof workflowGraphSchema>;
 
 export type Draft = z.infer<typeof draftSchema>;
+export type Version = z.infer<typeof versionSchema>;
+
+/** A damaged version is still listed, so it is not silently lost. */
+export type VersionEntry =
+  | (Version & { damaged?: false })
+  | { damaged: true; version: number };
 
 /** Everything the list needs, so listing never loads graphs. */
 export type WorkflowSummary = z.infer<typeof workflowSummarySchema> & {

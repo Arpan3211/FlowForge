@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import type { Json, WorkflowNode } from "./types";
 
 /**
@@ -9,6 +10,12 @@ export interface NodeTypeInfo {
   readonly hasInput: boolean;
   /** Output port ids. */
   readonly outputs: readonly string[];
+  readonly configSchema?: z.ZodType;
+  readonly defaults?: WorkflowNode["config"];
+  /** Config keys that are never evaluated, such as mock responses. */
+  readonly literalKeys?: readonly string[];
+  /** Config keys the current settings make irrelevant. */
+  readonly inactiveKeys?: (config: WorkflowNode["config"]) => readonly string[];
   /** Config keys that hold `{ name, value }` header lists. */
   readonly headerKeys?: readonly string[];
   /** Example output for editing. `resolve` evaluates a template upstream. */

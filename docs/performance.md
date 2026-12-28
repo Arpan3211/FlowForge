@@ -20,3 +20,9 @@ off-screen nodes out of the keyboard tab order.
 
 Undo and select-all are the slowest actions and the first candidates for
 milestone 8.
+
+## Milestone 5, with validation on every edit
+
+One run: open 626 ms, drag 17 ms median, undo 121 ms, select all 240 ms. The
+test graph has no expressions, so the cost of checking references in a large
+workflow is not measured yet.

@@ -93,3 +93,25 @@ describe("autosave", () => {
     expect(statuses.at(-1)).toBe("conflict");
   });
 });
+
+describe("settle", () => {
+  it("writes pending edits and returns the revision", async () => {
+    const { autosaver, save } = setup();
+    autosaver.schedule(graphOf(["a"]));
+
+    expect(await autosaver.settle()).toBe(2);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns null after a conflict", async () => {
+    const { autosaver, statuses } = setup(
+      vi.fn(async () => {
+        throw new RevisionConflictError("w");
+      }),
+    );
+    autosaver.schedule(graphOf(["a"]));
+
+    expect(await autosaver.settle()).toBeNull();
+    expect(statuses.at(-1)).toBe("conflict");
+  });
+});

@@ -122,3 +122,12 @@ export const draftSchema = z.object({
   revision: z.int().min(1),
   graph: workflowGraphSchema,
 });
+
+/** A published copy of a graph. Never changed once written. */
+export const versionSchema = z.object({
+  workflowId: z.string().min(1),
+  version: z.int().min(1),
+  name: workflowNameSchema,
+  publishedAt: z.iso.datetime(),
+  graph: workflowGraphSchema,
+});

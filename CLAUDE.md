@@ -35,7 +35,7 @@ canvas.
 4. Data mapping: drag an earlier node's output field into an input, expression
    autocomplete, live preview. Never `eval` or `new Function`. **Done.**
 5. Validation and publishing: exactly one trigger, clear errors on nodes, draft
-   vs read-only published versions, version history.
+   vs read-only published versions, version history. **Done.**
 6. Simulator, separate from the UI: branches, skipped nodes, delays, forced
    failures, retry, cancel, timeout.
 7. Monitoring: live node status, input/output/error viewer, execution history,
@@ -159,7 +159,10 @@ Data mapping
 - References use a node's `key`, never its name. New keys avoid any key still
   referenced, so a new node never silently takes over a deleted one. Paste
   rewrites references among the pasted nodes.
-- Warnings (deleted, not upstream, might be skipped) do not block saving.
+- Reference problems never block saving. Deleted and not-upstream references
+  block publishing; might-be-skipped is only a warning.
+- Accepting a suggestion that ends a path also writes `}}`, unless something
+  already closes it or a bracket is open.
 - A field takes expressions when its `ui.ts` entry says `expression: true`.
 - Expression fields are CodeMirror; Tab moves focus. Secret header values stay
   plain inputs, so hiding and showing does not replace the element, and their
@@ -168,6 +171,25 @@ Data mapping
 - Export, copy and both download paths say when they leave headers out.
 - Chrome drops the copy event after a password box was used, so Ctrl+C and
   Ctrl+X clear an empty selection first (`use-shortcuts.ts`).
+
+Validation and publishing
+
+- `validateWorkflow` in `src/domain/workflow/validation.ts` is the only rule
+  set, used while editing and by publish. Node types tell it what to check
+  through `configSchema`, `defaults`, `literalKeys` (never evaluated) and
+  `inactiveKeys` (irrelevant under the current settings).
+- Errors block publishing: no or several triggers, unknown type, invalid
+  setting, reference to a missing or not-upstream node (even inside `default`).
+  Warnings do not: might be skipped, not reachable from the trigger.
+- Publish refuses while something on screen is not in the graph (blank name,
+  bad policy, invalid sample JSON), waits for pending writes, and then the
+  repository publishes the stored draft only if its revision still matches.
+- Versions are immutable: the repository has no way to change one. They are
+  deleted with their workflow.
+- Sample output is never published. Export and copy include it and say so.
+  Restoring keeps the draft's samples.
+- Restore is an undoable command, saved by autosave. It asks first when no
+  version holds the current draft.
 
 Planned design (not built yet)
 

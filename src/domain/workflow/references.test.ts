@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { preparePaste } from "./clipboard";
 import { createNode } from "./factory";
-import { referenceWarnings } from "./references";
+import { referenceProblems } from "./references";
 import { defaultSample, sampleScope } from "./samples";
 import { graphOf, testCatalog } from "./test-fixtures";
 import type { NodeId, WorkflowGraph, WorkflowNode } from "./types";
@@ -22,7 +22,7 @@ function branching() {
   return graph;
 }
 const warn = (graph: WorkflowGraph, from: string, text: string) =>
-  referenceWarnings(graph, testCatalog, id(from), text);
+  referenceProblems(graph, testCatalog, id(from), text).map((found) => found.message);
 
 describe("reference warnings", () => {
   it("accepts nodes that always run first, including parallel branches", () => {

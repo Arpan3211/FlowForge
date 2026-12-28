@@ -8,6 +8,7 @@ import {
   CorruptWorkflowError,
   InvalidGraphError,
   RevisionConflictError,
+  VersionNotFoundError,
   WorkflowNotFoundError,
   type RepositoryOptions,
   type WorkflowRepository,
@@ -156,6 +157,40 @@ describe.each(implementations)("%s workflow repository", (_, make) => {
     expect(JSON.stringify(await repository.getRaw(summary.id))).toContain('"back"');
     await repository.delete(summary.id);
     expect(await repository.list()).toEqual([]);
+  });
+
+  it("publishes numbered versions that later edits do not change", async () => {
+    const graph = graphOf(["a"]);
+    Object.values(graph.nodes)[0]!.sampleOutput = { token: "secret" };
+    const { summary } = await repository.create({ name: "Flow", graph });
+
+    const first = await repository.publish(summary.id, 1);
+    expect(first.version).toBe(1);
+    expect(JSON.stringify(first)).not.toContain("secret");
+
+    await repository.saveDraft(summary.id, 1, graphOf(["a", "b"]));
+    const second = await repository.publish(summary.id, 2);
+
+    expect(second.version).toBe(2);
+    expect(await repository.getVersion(summary.id, 1)).toEqual(first);
+    expect((await repository.listVersions(summary.id)).map((v) => v.version)).toEqual([2, 1]);
+  });
+
+  it("refuses to publish a draft someone else has changed", async () => {
+    const { summary } = await repository.create({ name: "Flow" });
+    await repository.saveDraft(summary.id, 1, graphOf(["a"]));
+
+    await expect(repository.publish(summary.id, 1)).rejects.toThrow(RevisionConflictError);
+    expect(await repository.listVersions(summary.id)).toEqual([]);
+  });
+
+  it("deletes versions with their workflow", async () => {
+    const { summary } = await repository.create({ name: "Flow" });
+    await repository.publish(summary.id, 1);
+    await repository.delete(summary.id);
+
+    expect(await repository.listVersions(summary.id)).toEqual([]);
+    await expect(repository.getVersion(summary.id, 1)).rejects.toThrow(VersionNotFoundError);
   });
 
   it("still lists everything when one summary is damaged", async () => {

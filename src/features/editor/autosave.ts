@@ -60,6 +60,18 @@ export function createAutosaver({
 
   return {
     flush,
+    /** Writes what is pending. Null when the screen could not all be saved. */
+    async settle(): Promise<number | null> {
+      await flush();
+      if (unsaved && !conflicted) await flush();
+      return unsaved || conflicted ? null : revision;
+    },
+    /** For a conflict found by some other write, such as publishing. */
+    markConflict() {
+      conflicted = true;
+      clearTimeout(timer);
+      onStatus("conflict");
+    },
     schedule(graph: WorkflowGraph) {
       unsaved = graph;
       if (conflicted) return;

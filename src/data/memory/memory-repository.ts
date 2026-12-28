@@ -1,6 +1,22 @@
 import { workflowNameSchema } from "@/domain/workflow/schema";
-import type { Draft, Workflow, WorkflowGraph, WorkflowSummary } from "@/domain/workflow/types";
-import { checkGraph, newestFirst, newWorkflow, readSummary, readWorkflow } from "../records";
+import type {
+  Draft,
+  Version,
+  VersionEntry,
+  Workflow,
+  WorkflowGraph,
+  WorkflowSummary,
+} from "@/domain/workflow/types";
+import {
+  checkGraph,
+  newestFirst,
+  newVersion,
+  newWorkflow,
+  readSummary,
+  readVersion,
+  readWorkflow,
+  versionEntries,
+} from "../records";
 import {
   RevisionConflictError,
   WorkflowNotFoundError,
@@ -13,6 +29,7 @@ import {
 interface StoredRecord {
   summary: Record<string, unknown>;
   draft: Record<string, unknown>;
+  versions?: Version[];
 }
 
 /** In-memory implementation for tests. Copies on the way in and out. */
@@ -62,6 +79,26 @@ export class MemoryWorkflowRepository implements WorkflowRepository {
     item.summary.nodeCount = Object.keys(checked.nodes).length;
     item.summary.updatedAt = this.timestamp();
     return draft;
+  }
+
+  async publish(id: string, expectedRevision: number): Promise<Version> {
+    const item = this.require(id);
+    const workflow = readWorkflow(id, item.summary, item.draft);
+    if (workflow.draft.revision !== expectedRevision) throw new RevisionConflictError(id);
+
+    const versions = (item.versions ??= []);
+    const version = newVersion(workflow, versions.map((v) => v.version), this.options);
+    versions.push(structuredClone(version));
+    return version;
+  }
+
+  async listVersions(id: string): Promise<VersionEntry[]> {
+    return structuredClone(versionEntries(this.items.get(id)?.versions ?? []));
+  }
+
+  async getVersion(id: string, version: number): Promise<Version> {
+    const row = this.items.get(id)?.versions?.find((item) => item.version === version);
+    return structuredClone(readVersion(id, row));
   }
 
   /** For tests: plants stored data that bypasses every check. */

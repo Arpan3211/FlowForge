@@ -11,6 +11,7 @@ import { checkConnection, type NewConnection } from "@/domain/workflow/connectio
 import { singleChangePath } from "@/domain/workflow/equal";
 import { createNode } from "@/domain/workflow/factory";
 import * as history from "@/domain/workflow/history";
+import { countSamples } from "@/domain/workflow/versions";
 import { layoutGraph, type Size } from "@/domain/workflow/layout";
 import { edgeIdSchema } from "@/domain/workflow/schema";
 import type { EdgeId, NodeId, WorkflowGraph } from "@/domain/workflow/types";
@@ -36,7 +37,7 @@ export interface EditorState extends history.History {
   clearSelection(): void;
   removeSelection(): void;
   /** `removed` counts sensitive headers left out of the clipboard text. */
-  copy(): { text: string; removed: number } | null;
+  copy(): { text: string; removed: number; samples: number } | null;
   duplicate(): void;
   /** False when the text is not FlowForge nodes. */
   paste(text: string): boolean;
@@ -45,6 +46,21 @@ export interface EditorState extends history.History {
   updateNode(id: NodeId, patch: NodePatch): void;
   /** Ends the current merge group, for example when a field loses focus. */
   seal(): void;
+  /** A setting the panel should focus, set when an issue is picked. */
+  focusRequest: FocusRequest | null;
+  focusField(nodeId: NodeId, path?: FocusRequest["path"]): void;
+  clearFocusRequest(): void;
+  /** Text on screen that is not in the graph, so it cannot be published yet. */
+  unwritten: ReadonlyMap<string, string>;
+  setUnwritten(source: string, message: string | null): void;
+  /** Replaces the draft, as one undoable step. */
+  restore(graph: WorkflowGraph): void;
+}
+
+export interface FocusRequest {
+  nodeId: NodeId;
+  /** The setting to focus; the node name when empty. */
+  path: readonly (string | number)[] | undefined;
 }
 
 interface Options {
@@ -184,7 +200,8 @@ export function createEditorStore({
         const copied = copySelection(get().graph, get().selectedNodes, catalog);
         if (!copied) return null;
         lastCopy = copied;
-        return { text: copied.text, removed: copied.removed };
+        const samples = countSamples(copied.fragment);
+        return { text: copied.text, removed: copied.removed, samples };
       },
 
       // Straight from the graph, so the last real copy is not disturbed.
@@ -211,6 +228,29 @@ export function createEditorStore({
       },
 
       seal: () => set(history.seal(get())),
+
+      focusRequest: null,
+      focusField(nodeId, path) {
+        if (!get().graph.nodes[nodeId]) return;
+        select(new Set([nodeId]), new Set());
+        set({ focusRequest: { nodeId, path } });
+      },
+      clearFocusRequest: () => set({ focusRequest: null }),
+
+      unwritten: new Map(),
+      setUnwritten(source, message) {
+        const current = get().unwritten;
+        if ((current.get(source) ?? null) === message) return;
+        const next = new Map(current);
+        if (message === null) next.delete(source);
+        else next.set(source, message);
+        set({ unwritten: next });
+      },
+
+      restore(graph) {
+        select(new Set(), new Set());
+        run({ type: "replaceGraph", graph });
+      },
 
       autoLayout() {
         const { graph, sizes } = get();

@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { FormProvider, useWatch } from "react-hook-form";
+import { executionPolicySchema, workflowNameSchema } from "@/domain/workflow/schema";
 import type { WorkflowNode } from "@/domain/workflow/types";
 import { DataPanel } from "@/features/data-mapping/data-panel";
 import { MappingProvider } from "@/features/data-mapping/mapping-context";
@@ -12,6 +14,7 @@ import { nodeUi } from "@/nodes/ui-registry";
 import { ConfigField } from "./config-field";
 import { controlClass, describe, FieldShell } from "./field-shell";
 import { PolicyFields } from "./policy-fields";
+import { useFocusRequest } from "./use-focus-request";
 import { useNodeForm } from "./use-node-form";
 
 export function NodeForm({
@@ -32,9 +35,26 @@ export function NodeForm({
     name: (listField ? `config.${listField}` : "config") as `config.${string}`,
   });
 
+  // A blank name or bad policy stays in the form, so publishing must wait.
+  const [name, policy] = useWatch({ control: form.control, name: ["name", "policy"] });
+  const held = !workflowNameSchema.safeParse(name).success
+    ? "name"
+    : !executionPolicySchema.safeParse(policy).success
+      ? "timeout and retry settings"
+      : null;
+  useEffect(() => {
+    const source = `form:${node.id}`;
+    store.getState().setUnwritten(source, held && `The ${held} of “${node.name}” is not saved`);
+    return () => store.getState().setUnwritten(source, null);
+  }, [store, node.id, node.name, held]);
+
+  const element = useRef<HTMLFormElement>(null);
+  useFocusRequest(element, node.id);
+
   return (
     <FormProvider {...form}>
       <form
+        ref={element}
         noValidate
         className="grid gap-4"
         onSubmit={(event) => event.preventDefault()}

@@ -45,13 +45,26 @@ function lookUp(scope: Scope, root: string, segments: string[]): Json | undefine
   return current;
 }
 
+/**
+ * Whether a finished path should also close its expression: nothing closes it
+ * yet, and no bracket is left open, as inside `upper(…`.
+ */
+function canClose(before: string, after: string) {
+  if (/^(?:(?!\{\{)[\s\S])*?\}\}/.test(after)) return false;
+  const expression = before.slice(before.lastIndexOf("{{"));
+  return expression.split("(").length === expression.split(")").length;
+}
+
 /** Suggestions for the text before the cursor, or null when none apply. */
-export function complete(before: string, scope: Scope): Completion | null {
+export function complete(before: string, scope: Scope, after = ""): Completion | null {
   if (!insideExpression(before)) return null;
   const match = PATH.exec(before);
   if (!match) return null;
   const [, root, chain = "", partial = ""] = match;
   const from = before.length - partial.length;
+  // A value with nothing inside it ends the path.
+  const finish = (insert: string, value: Json) =>
+    childrenOf(value).length === 0 && canClose(before, after) ? `${insert} }}` : insert;
 
   if (!root) {
     const names = [...(scope.item === undefined ? [] : ["item"]), "nodes"];
@@ -74,7 +87,7 @@ export function complete(before: string, scope: Scope): Completion | null {
       from,
       options: [...scope.nodes].map(([key, value]) => ({
         label: key,
-        insert: key,
+        insert: finish(key, value),
         detail: preview(value),
       })),
     };
@@ -87,7 +100,7 @@ export function complete(before: string, scope: Scope): Completion | null {
     from: from - 1,
     options: childrenOf(value).map(([key, child]) => ({
       label: `.${key}`,
-      insert: accessor(key),
+      insert: finish(accessor(key), child),
       detail: preview(child),
     })),
   };

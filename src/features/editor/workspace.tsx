@@ -1,15 +1,20 @@
 "use client";
 
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Upload } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useRepository } from "@/data/repository-provider";
 import { DEFAULT_NODE_SIZE, freePosition } from "@/domain/workflow/layout";
 import { serializeWorkflow } from "@/domain/workflow/transfer";
 import type { Workflow } from "@/domain/workflow/types";
+import { countSamples } from "@/domain/workflow/versions";
 import { ConfigPanel } from "@/features/config-panel/config-panel";
+import { HistoryDialog } from "@/features/publishing/history-dialog";
+import { publishDraft } from "@/features/publishing/publish";
+import { IssuesPanel } from "@/features/validation/issues-panel";
 import { downloadTextFile, toFileName } from "@/lib/download";
 import type { NodeDefinition } from "@/nodes/definition";
 import { nodeRegistry } from "@/nodes/registry";
@@ -41,7 +46,29 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
   const store = useEditorStore();
   const flow = useReactFlow();
   const canvas = useRef<HTMLDivElement>(null);
-  const { status, flush } = useAutosave(id, workflow.draft.revision);
+  const { status, flush, settle, markConflict } = useAutosave(id, workflow.draft.revision);
+  const repository = useRepository();
+  const [showIssues, setShowIssues] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+
+  const publish = async () => {
+    setPublishing(true);
+    const result = await publishDraft({
+      repository,
+      catalog: nodeRegistry,
+      workflowId: id,
+      screen: () => store.getState(),
+      settle,
+    });
+    setPublishing(false);
+    if (result.ok) {
+      toast.success(`Published version ${result.version.version}`);
+      return;
+    }
+    if (result.reason === "invalid") setShowIssues(true);
+    if (result.reason === "conflict") markConflict();
+    toast.error(result.message);
+  };
 
   const autoLayout = useCallback(() => {
     store.getState().autoLayout();
@@ -73,6 +100,8 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
     const { text, removed } = serializeWorkflow({ name, graph }, exportedAt, nodeRegistry);
     downloadTextFile(toFileName(name), text);
     if (removed) toast.info(`Downloaded without ${removed} sensitive header(s)`);
+    const samples = countSamples(graph);
+    if (samples) toast.info(`The file includes sample output you edited (${samples})`);
   };
 
   return (
@@ -85,14 +114,21 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
         </Button>
         <h1 className="min-w-0 truncate font-semibold">{name}</h1>
         <SaveStatusBadge status={status} onRetry={flush} onDownload={download} />
-        <div className="ml-auto">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
           <Toolbar onAutoLayout={autoLayout} />
+          <HistoryDialog workflowId={id} canRestore={status !== "conflict"} />
+          <Button size="sm" disabled={publishing} onClick={() => void publish()}>
+            <Upload /> Publish
+          </Button>
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
         <Palette onAdd={addAtCentre} />
-        <div ref={canvas} className="min-w-0 flex-1">
-          <Canvas />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div ref={canvas} className="min-h-0 flex-1">
+            <Canvas />
+          </div>
+          <IssuesPanel open={showIssues} onToggle={() => setShowIssues((value) => !value)} />
         </div>
         <ConfigPanel />
       </div>

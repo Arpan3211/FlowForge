@@ -5,6 +5,7 @@ import { jsonText } from "../rules";
 export const webhook = defineNode({
   type: "webhook",
   hasInput: false,
+  literalKeys: ["path", "samplePayload"],
   outputs: SINGLE_OUTPUT,
   configSchema: z.object({
     path: z.string().regex(/^\/\S*$/, "Start the path with / and use no spaces"),

@@ -42,5 +42,7 @@ export function useAutosave(workflowId: string, revision: number) {
   }, [unsaved]);
 
   const flush = useCallback(() => void saver.current?.flush(), []);
-  return { status, flush };
+  const settle = useCallback(async () => (await saver.current?.settle()) ?? null, []);
+  const markConflict = useCallback(() => saver.current?.markConflict(), []);
+  return { status, flush, settle, markConflict };
 }
