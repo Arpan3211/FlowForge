@@ -1,6 +1,7 @@
 "use client";
 
 import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
+import { useInAccount } from "@/data/repository-provider";
 import { useState } from "react";
 import { useController, useFormContext, useFormState } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ const isPair = (row: unknown): row is Pair =>
 type Spec = Extract<FieldSpec, { kind: "pairs" }>;
 
 export function PairsField({ field: spec }: { field: Spec }) {
+  const inAccount = useInAccount();
   const { control } = useFormContext<NodeFormValues>();
   const { field } = useController({ control, name: `config.${spec.name}` });
   const { errors } = useFormState({ control });
@@ -35,8 +37,10 @@ export function PairsField({ field: spec }: { field: Spec }) {
       <legend className="mb-1 text-sm font-medium">{spec.label}</legend>
       {spec.secret && (
         <p className="text-xs text-muted-foreground">
-          Saved unencrypted in this browser, so do not enter real secrets. Sensitive headers are
-          masked, and left out of exports and the clipboard.
+          {inAccount
+            ? "Encrypted in your account, but an unsent copy may sit unencrypted in this browser, so do not enter real secrets."
+            : "Saved unencrypted in this browser, so do not enter real secrets."}{" "}
+          Sensitive headers are masked, and left out of exports and the clipboard.
         </p>
       )}
       {rows.map((row, index) => (

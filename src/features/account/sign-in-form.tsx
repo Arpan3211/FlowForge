@@ -8,7 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "./auth-client";
 
-export function SignInForm() {
+interface Props {
+  email?: string | undefined;
+  /** Stays on the current screen instead of going home. */
+  onSignedIn?: () => void;
+}
+
+export function SignInForm({ email: known, onSignedIn }: Props) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +41,8 @@ export function SignInForm() {
       } else {
         toast.success(`Signed in as ${email}`);
         // Replaced, so that Back does not return to the form.
-        router.replace("/");
+        if (onSignedIn) onSignedIn();
+        else router.replace("/");
       }
     } catch {
       setError("The server could not be reached.");
@@ -49,7 +56,7 @@ export function SignInForm() {
       <h2 className="font-medium">{creating ? "Create an account" : "Sign in"}</h2>
       <div className="grid gap-1">
         <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" autoComplete="email" required />
+        <Input id="email" name="email" type="email" autoComplete="email" defaultValue={known} required />
       </div>
       <div className="grid gap-1">
         <Label htmlFor="password">Password</Label>

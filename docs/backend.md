@@ -10,9 +10,9 @@ Stack: Next.js route handlers, the official MongoDB driver, Better Auth, Zod.
 | Step | Content | State |
 | --- | --- | --- |
 | 1 | Database setup and accounts | Done |
-| 2 | Workflow, draft and version APIs, `HttpRepository`, quota, encryption, isolation tests | Done; the screens still save in the browser |
-| 3 | Run history API, run budget, server masking, heartbeat | Done; the screens still save in the browser |
-| 4 | Import, offline handling, account switching | Not started |
+| 2 | Workflow, draft and version APIs, `HttpRepository`, quota, encryption, isolation tests | Done |
+| 3 | Run history API, run budget, server masking, heartbeat | Done |
+| 4 | Screens on the server, import, offline handling, account switching | Done |
 
 ## Accounts
 
@@ -132,12 +132,34 @@ keys such as `a.b` or `$x` are never read as database syntax.
   running again; a final result always replaces it.
 - A failed save does not affect the run. The run view says it is not saved and
   offers to retry; this works with browser storage today.
-- **Account switch:** cached unsaved drafts are stored under their user's id and
-  read or sent only while that user is signed in. Sign-out warns before
-  discarding unsaved work.
-- **Guests and import:** guests keep IndexedDB. After sign-in, chosen local
-  drafts can be copied. The dialog says that versions and run history are not
-  imported, and local copies are kept.
+
+## In the screens
+
+- **Where work goes:** signed in, the HTTP API; as a guest, IndexedDB. The list
+  and the editor always say which.
+- **A tab belongs to one account** (`features/account/binding.ts`). Every request
+  names that account, and the server refuses it if the cookie is now someone
+  else's (`account_changed`), so a tab left open cannot write into another
+  account. The screens are keyed by account and remounted on a switch; the
+  in-memory clipboard and unmasked run values are dropped.
+- **Unsent edits** are kept in IndexedDB under the user's id, one per open
+  editor, until the server confirms them (`data/account/`). They are read and
+  sent only for that user. Closed tabs' edits are sent when the list or the
+  workflow is next opened, and only if the draft has not moved; otherwise the
+  list offers to keep them as a copy or discard them. They are not encrypted.
+- **Offline:** an open editor keeps editing, and resends on reconnect or every 5
+  seconds. There is no service worker, so the app cannot be loaded offline.
+- **Conflicts** are never overwritten: keep as a copy, download, or discard. A
+  save whose answer was lost is recognised by its identical content.
+- **Session expiry** asks to sign in over the screen, which stays. Signing out
+  takes every tab of that account home, and warns if edits are unsent.
+- **Import** copies chosen local drafts. Each carries its local id as an import
+  key, unique per user, so repeating it makes no duplicates. Failures are listed
+  by workflow. Versions and runs are not imported; local copies stay.
+- **Run uploads:** an unchanged log is not sent again. Partial uploads of a run
+  in progress are limited to about 10 KB a second; the first and final ones are
+  always sent. Computed for a 500-node, 5-minute run (226 KB log): 61 uploads
+  and 10.3 MB without the limit, 18 and 3.0 MB with it.
 
 ## Environment variables
 

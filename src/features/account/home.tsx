@@ -9,7 +9,7 @@ export function Home() {
   return (
     <WorkflowList
       account={<AccountLink />}
-      status={(refresh) => <StorageStatus onCleared={refresh} />}
+      status={(refresh) => <StorageStatus onChanged={refresh} />}
     />
   );
 }

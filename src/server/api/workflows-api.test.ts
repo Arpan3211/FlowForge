@@ -99,7 +99,16 @@ async function setup(env: Record<string, string> = {}, options: RepositoryOption
           }),
         ),
     });
-    return { id: user.id, call, repository };
+    const send = (method: string, path: string, body: ReadableStream) =>
+      api(
+        new Request(`${ORIGIN}/api/workflows${path}`, {
+          method,
+          headers: { cookie, origin: ORIGIN, "x-flowforge": "1", "content-type": "application/json" },
+          body,
+          duplex: "half",
+        } as RequestInit),
+      );
+    return { id: user.id, call, send, repository };
   }
 
   return { config, db, api, user };
@@ -777,3 +786,72 @@ function third(graph: WorkflowGraph, expression: string) {
   node!.config = { headers: [{ name: "Authorization", value: expression }] };
   Object.assign(graph.nodes, extra.nodes);
 }
+
+describe("a request that is cut off", () => {
+  it("is refused as a bad request, not reported as a server fault", async () => {
+    const { owner } = await ownedWorkflow();
+    const body = new ReadableStream({ pull: (stream) => stream.error(new Error("aborted")) });
+
+    expect((await owner.send("POST", "", body)).status).toBe(400);
+  });
+});
+
+describe("importing", () => {
+  it("imports each key once, however often and concurrently it is sent", async () => {
+    const { db, user } = await setup();
+    const owner = await user("owner@example.com");
+    const input = { name: "Local", graph: graphOf(["a"]), importKey: "local-1" };
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => owner.repository.importWorkflow(input)),
+    );
+    await owner.repository.importWorkflow(input);
+
+    expect(results.filter((result) => result.created)).toHaveLength(1);
+    expect(await owner.repository.list()).toHaveLength(1);
+    expect(await usageOf(db, owner.id)).toMatchObject({ workflows: 1 });
+
+    // Keys are per user.
+    const other = await user("other@example.com");
+    expect(await other.repository.importWorkflow(input)).toEqual({ created: true });
+  });
+
+  it("reports what does not fit", async () => {
+    const { user } = await setup({ USER_QUOTA_BYTES: "6000" });
+    const owner = await user("owner@example.com");
+    const send = (importKey: string) =>
+      owner.repository.importWorkflow({ name: importKey, graph: graphOfSize(4000), importKey });
+
+    await send("first");
+    await expect(send("second")).rejects.toThrow(QuotaExceededError);
+    expect(await send("first")).toEqual({ created: false });
+  });
+
+  it("needs a session", async () => {
+    const { owner } = await ownedWorkflow();
+    const body = { name: "x", graph: graphOf([]), importKey: "k" };
+    const response = await owner.call("POST", "/import", { body, headers: { cookie: undefined } });
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("a tab left open after the account changed", () => {
+  it("cannot read or write under the new account", async () => {
+    const { user, db } = await setup();
+    const ada = await user("ada@example.com");
+    const bob = await user("bob@example.com");
+    // Bob's cookie, from a tab that still believes it is Ada's.
+    const headers = { "x-flowforge-user": ada.id };
+
+    for (const [method, path, body] of [
+      ["GET", ""],
+      ["POST", "", { name: "Ada's" }],
+      ["POST", "/import", { name: "Ada's", graph: graphOf([]), importKey: "k" }],
+    ] as const) {
+      const response = await bob.call(method, path, { body, headers });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({ code: "account_changed" });
+    }
+    expect(await db.collection("workflows").countDocuments()).toBe(0);
+  });
+});

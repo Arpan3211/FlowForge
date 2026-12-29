@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useInAccount } from "@/data/repository-provider";
 import { Button } from "@/components/ui/button";
 import { defaultSample } from "@/domain/workflow/samples";
 import { sampleOutputSchema } from "@/domain/workflow/schema";
@@ -24,6 +25,7 @@ function parse(text: string): { value: Json } | { error: string } {
 
 /** Example output that downstream suggestions and previews read. */
 export function SampleOutput({ node }: { node: WorkflowNode }) {
+  const inAccount = useInAccount();
   const store = useEditorStore();
   const { graph } = useMapping();
   const overridden = node.sampleOutput !== undefined;
@@ -59,8 +61,10 @@ export function SampleOutput({ node }: { node: WorkflowNode }) {
           {overridden ? " You have edited it." : " Generated from this node’s settings."}
         </p>
         <p className="text-xs text-muted-foreground">
-          Edits are saved unencrypted in this browser, so do not paste real secrets. They are left
-          out of copies, published versions and, unless you ask, exports.
+          {inAccount
+            ? "Edits are encrypted in your account, but an unsent copy may sit unencrypted in this browser, so do not paste real secrets."
+            : "Edits are saved unencrypted in this browser, so do not paste real secrets."}{" "}
+          They are left out of copies, published versions and, unless you ask, exports.
         </p>
         <CodeEditor
           value={draft.text}

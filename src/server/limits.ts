@@ -32,6 +32,10 @@ export async function ensureIndexes(db: Db): Promise<void> {
     unique("session", "token"),
     unique("rateLimit", "key"),
     db.collection("workflows").createIndex({ userId: 1, _id: 1 }),
+    db.collection("workflows").createIndex(
+      { userId: 1, importKey: 1 },
+      { unique: true, partialFilterExpression: { importKey: { $exists: true } } },
+    ),
     db
       .collection("versions")
       .createIndex({ userId: 1, workflowId: 1, version: 1 }, { unique: true }),

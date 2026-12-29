@@ -1,8 +1,11 @@
 // The error codes of the workflow API, shared by the server and the client.
 export const API_HEADER = "x-flowforge";
+/** Which account the sender believes it is using. */
+export const USER_HEADER = "x-flowforge-user";
 
 export type ApiErrorCode =
   | "signed_out"
+  | "account_changed"
   | "forbidden"
   | "rate_limited"
   | "too_large"

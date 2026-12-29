@@ -58,7 +58,11 @@ export function Editor({ id }: { id: string }) {
       {state.status === "error" && (
         <ListMessage
           title="Could not open this workflow"
-          description="Browser storage could not be reached."
+          description={
+            repository.account
+              ? "Your account could not be reached."
+              : "Browser storage could not be reached."
+          }
         >
           <Button variant="outline" onClick={() => window.location.reload()}>
             Try again

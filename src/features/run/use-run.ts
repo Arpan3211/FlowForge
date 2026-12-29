@@ -12,6 +12,7 @@ import type { Clock, RunSource } from "@/domain/simulator/types";
 import type { NodeId } from "@/domain/workflow/types";
 import { nodeRegistry } from "@/nodes/registry";
 import { holdRunLock } from "./locks";
+import { createSaveGate } from "./save-gate";
 
 const systemClock: Clock = {
   now: () => Date.now(),
@@ -33,6 +34,7 @@ const SHOW_EVERY_MS = 100;
 /** Unmasked values for retrying. In memory only, so a reload forgets them. */
 const rawRuns = new Map<string, RawRun>();
 export const rawRunOf = (runId: string) => rawRuns.get(runId);
+export const forgetRawRuns = () => rawRuns.clear();
 
 export interface RunProgress {
   /** Events so far, updated at most every `SHOW_EVERY_MS`. */
@@ -98,6 +100,7 @@ export function useRun(workflowId: string) {
       // Writes go one after another, so a late one cannot undo a newer one.
       const lock = holdRunLock(id);
       let written = -1;
+      const gate = createSaveGate(repository.partialBytesPerSecond);
       let queue: Promise<unknown> = lock;
       let warned = false;
       let latest: ReturnType<typeof log.end>["status"] = "running";
@@ -109,6 +112,7 @@ export function useRun(workflowId: string) {
         latest = status;
         const events = [...log.events];
         written = events.length;
+        gate.wrote(events);
         queue = queue
           .then(() =>
             repository.saveRun({
@@ -153,7 +157,7 @@ export function useRun(workflowId: string) {
       setRunning(true);
       void persist("running");
       const timer = window.setInterval(() => {
-        if (log.events.length !== written) void persist("running");
+        if (log.events.length !== written && gate.ready()) void persist("running");
       }, repository.saveEveryMs ?? SAVE_EVERY_MS);
       // Separate from writing: a long delay produces no events to write.
       const beat = window.setInterval(() => {

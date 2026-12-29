@@ -86,7 +86,7 @@ test("marks a run interrupted by a reload", async ({ page }) => {
   await build(page, "Interrupted", "60000");
   await run(page);
   await expect(card(page, "Delay")).toContainText("Running");
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved in this browser")).toBeVisible();
   // The history is written about once a second.
   await page.waitForTimeout(1500);
   await page.reload();

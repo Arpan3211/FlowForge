@@ -12,7 +12,7 @@ test("creates an account, signs out and signs in again", async ({ page }) => {
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL("/");
-  await expect(page.getByText("still saved in this browser only")).toBeVisible();
+  await expect(page.getByText("These workflows are saved to your account")).toBeVisible();
   await page.getByRole("link", { name: "Account" }).click();
   await expect(page.getByRole("main").getByText(email)).toBeVisible();
 
@@ -22,7 +22,9 @@ test("creates an account, signs out and signs in again", async ({ page }) => {
   await expect(page.getByRole("main").getByText(email)).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  // Leaving an account goes home, with nothing of it left on screen.
+  await expect(page.getByText("Guest mode.")).toBeVisible();
+  await page.getByRole("link", { name: "Sign in" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("not the password!");
   await page.getByRole("button", { name: "Sign in" }).click();

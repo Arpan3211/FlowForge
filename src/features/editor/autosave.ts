@@ -1,12 +1,25 @@
-import { RevisionConflictError } from "@/data/repository";
+import {
+  RevisionConflictError,
+  ServerUnavailableError,
+  SignedOutError,
+} from "@/data/repository";
 import type { Draft, WorkflowGraph } from "@/domain/workflow/types";
 
-export type SaveStatus = "saved" | "pending" | "saving" | "error" | "conflict";
+export type SaveStatus =
+  | "saved"
+  | "pending"
+  | "saving"
+  | "error"
+  | "offline"
+  | "signedOut"
+  | "conflict";
 
 interface Options {
   revision: number;
   save: (expectedRevision: number, graph: WorkflowGraph) => Promise<Draft>;
   onStatus: (status: SaveStatus) => void;
+  /** After each successful write, with the revision it produced. */
+  onSaved?: (graph: WorkflowGraph, revision: number, newer: WorkflowGraph | null) => void;
   delayMs?: number;
   /** Saves at least this often, however continuous the editing is. */
   maxWaitMs?: number;
@@ -20,6 +33,7 @@ export function createAutosaver({
   revision,
   save,
   onStatus,
+  onSaved,
   delayMs = 600,
   maxWaitMs = 3000,
 }: Options) {
@@ -38,12 +52,21 @@ export function createAutosaver({
       onStatus("saving");
       try {
         revision = (await save(revision, graph)).revision;
+        onSaved?.(graph, revision, unsaved);
         onStatus(unsaved ? "pending" : "saved");
       } catch (error) {
         // Keep the newest graph so a later attempt can still save it.
         unsaved ??= graph;
         conflicted = error instanceof RevisionConflictError;
-        onStatus(conflicted ? "conflict" : "error");
+        onStatus(
+          conflicted
+            ? "conflict"
+            : error instanceof ServerUnavailableError
+              ? "offline"
+              : error instanceof SignedOutError
+                ? "signedOut"
+                : "error",
+        );
         return;
       }
     }
@@ -60,6 +83,8 @@ export function createAutosaver({
 
   return {
     flush,
+    /** The revision the next write builds on. */
+    revision: () => revision,
     /** Writes what is pending. Null when the screen could not all be saved. */
     async settle(): Promise<number | null> {
       await flush();

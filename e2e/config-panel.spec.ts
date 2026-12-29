@@ -6,7 +6,7 @@ test("configures a node, and keeps secrets out of the export", async ({ page }) 
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (entry) => entry.type() === "error" && errors.push(entry.text()));
   const saved = () =>
-    expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+    expect(page.getByRole("status").filter({ hasText: /^Saved in this browser$/ })).toBeVisible();
 
   await page.goto("/");
   await page.getByRole("button", { name: "New workflow" }).click();

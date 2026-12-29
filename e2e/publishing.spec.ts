@@ -46,7 +46,7 @@ test("fixes errors, publishes, and keeps the version unchanged", async ({ page }
   await toast("Published version 1");
 
   await panel.getByLabel("Node name").fill("Changed later");
-  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved in this browser$/ })).toBeVisible();
 
   await page.getByRole("button", { name: "History" }).click();
   await page.getByRole("link", { name: "View version 1" }).click();
@@ -83,17 +83,17 @@ test("refuses to publish over a change made in another tab", async ({ page, cont
   await page.keyboard.press("Enter");
   await page.getByRole("link", { name: "Two tabs" }).click();
   await page.getByRole("button", { name: "Manual Trigger", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved in this browser$/ })).toBeVisible();
 
   const other = await context.newPage();
   await other.goto(page.url());
   await other.getByRole("button", { name: "Delay" }).click();
-  await expect(other.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(other.getByRole("status").filter({ hasText: /^Saved in this browser$/ })).toBeVisible();
 
   await page.bringToFront();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("changed somewhere else")).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "Changed in another tab" })).toBeVisible();
+  await expect(page.getByText("Not published: the workflow was changed somewhere else")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Changed somewhere else" })).toBeVisible();
   await page.getByRole("button", { name: "History" }).click();
   await expect(page.getByText("Nothing has been published yet.")).toBeVisible();
 });

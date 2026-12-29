@@ -9,7 +9,7 @@ const node = (page: Page, name: string) => nodes(page).filter({ hasText: name })
 
 /** Reload only after the write, or the edits are still pending. */
 const expectSaved = (page: Page) =>
-  expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  expect(page.getByRole("status").filter({ hasText: /^Saved in this browser$/ })).toBeVisible();
 
 async function connect(page: Page, from: string, to: string, port?: string) {
   const source = node(page, from).locator(
@@ -130,8 +130,8 @@ test("does not overwrite changes made in another tab", async ({ context, page })
   const other = await context.newPage();
   await other.goto(page.url());
   await other.getByRole("button", { name: "Delay" }).click();
-  await expect(other.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(other.getByRole("status").filter({ hasText: /^Saved in this browser$/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Email" }).click();
-  await expect(page.getByText("Changed in another tab")).toBeVisible();
+  await expect(page.getByText("Changed somewhere else")).toBeVisible();
 });

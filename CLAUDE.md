@@ -253,7 +253,12 @@ Backend
 - A server store decides "interrupted" from heartbeats (`decidesInterrupted`);
   browser stores use the tab's lock.
 - A draft revision is published at most once, in every implementation.
-- The screens use the browser store until step 4. Do not suggest cloud saving.
+- Signed in, screens use `AccountRepository` (HTTP plus an outbox); guests use
+  Dexie. Always show where the work is saved.
+- A tab is bound to one account; requests carry `x-flowforge-user` and the
+  server refuses a mismatch. Never show or send one user's data under another,
+  and drop in-memory secrets on a switch.
+- Unsent edits are never sent over a newer draft.
 
 General
 

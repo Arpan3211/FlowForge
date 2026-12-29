@@ -5,37 +5,29 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryWorkflowRepository } from "@/data/memory/memory-repository";
 import { RepositoryProvider } from "@/data/repository-provider";
+import { AccountContext } from "./account-provider";
+import type { Binding } from "./binding";
 import { StorageStatus } from "./storage-status";
 
-const session = vi.hoisted(() => ({
-  data: null as { user: { email: string } } | null,
-  error: null as { status: number } | null,
-}));
-vi.mock("./auth-client", () => ({
-  authClient: { useSession: () => ({ ...session, isPending: false }) },
-}));
+afterEach(cleanup);
 
-afterEach(() => {
-  cleanup();
-  session.data = null;
-  session.error = null;
-});
-
-async function setup() {
+async function setup(binding: Binding) {
   const repository = new MemoryWorkflowRepository();
   await repository.create({ name: "Mine" });
-  const onCleared = vi.fn();
+  const onChanged = vi.fn();
   render(
-    <RepositoryProvider repository={repository}>
-      <StorageStatus onCleared={onCleared} />
-    </RepositoryProvider>,
+    <AccountContext value={{ binding, signOut: async () => true }}>
+      <RepositoryProvider repository={repository}>
+        <StorageStatus onChanged={onChanged} />
+      </RepositoryProvider>
+    </AccountContext>,
   );
-  return { repository, onCleared, user: userEvent.setup() };
+  return { repository, onChanged, user: userEvent.setup() };
 }
 
 describe("StorageStatus", () => {
   it("clears a guest's data only after confirmation", async () => {
-    const { repository, onCleared, user } = await setup();
+    const { repository, onChanged, user } = await setup({ kind: "guest", unchecked: false });
     expect(screen.getByText("Guest mode.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clear local data" }));
@@ -44,32 +36,21 @@ describe("StorageStatus", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear local data" }));
     await user.click(screen.getByRole("button", { name: "Delete everything" }));
-    await waitFor(() => expect(onCleared).toHaveBeenCalled());
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
     expect(await repository.list()).toEqual([]);
   });
 
   it("does not call anyone a guest when the session cannot be checked", async () => {
-    session.error = { status: 429 };
-    await setup();
+    await setup({ kind: "guest", unchecked: true });
 
     expect(screen.getByText(/Could not check/)).toBeInTheDocument();
     expect(screen.queryByText("Guest mode.")).not.toBeInTheDocument();
   });
 
-  it("treats a server without accounts as guest mode", async () => {
-    session.error = { status: 503 };
-    await setup();
+  it("says that a signed-in user's work is saved to the account", async () => {
+    await setup({ kind: "user", id: "a", email: "ada@example.com", expired: false });
 
-    expect(screen.getByText("Guest mode.")).toBeInTheDocument();
-  });
-
-  it("tells a signed-in user that the work is still local", async () => {
-    session.data = { user: { email: "ada@example.com" } };
-    await setup();
-
-    expect(screen.getByText(/ada@example.com/)).toHaveTextContent(
-      "still saved in this browser only, not in your account",
-    );
+    expect(screen.getByText(/ada@example.com/)).toHaveTextContent("saved to your account");
     expect(screen.queryByRole("button", { name: "Clear local data" })).not.toBeInTheDocument();
   });
 });

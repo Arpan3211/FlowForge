@@ -73,6 +73,10 @@ interface Options {
  * pasting within this tab keeps headers that never left the app.
  */
 let lastCopy: Copied | null = null;
+/** For leaving an account: the copy holds headers that must not carry over. */
+export const forgetClipboard = () => {
+  lastCopy = null;
+};
 
 /** Returns the same set when nothing changes, so subscribers stay quiet. */
 function toggle<T>(set: ReadonlySet<T>, changes: [T, boolean][]): ReadonlySet<T> {

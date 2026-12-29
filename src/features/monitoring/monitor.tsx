@@ -114,7 +114,8 @@ export function Monitor(props: Props) {
                 {doomed === "all" ? "Delete all runs?" : "Delete this run?"}
               </AlertDialogTitle>
               <AlertDialogDescription>
-                It is removed from this browser. This cannot be undone.
+                It is removed from {repository.account ? "your account" : "this browser"}. This cannot be
+                undone.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

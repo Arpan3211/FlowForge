@@ -46,6 +46,8 @@ export function createAuth(config: ServerConfig, client: MongoClient) {
       window: 60,
       max: 100,
       customRules: {
+        // Every page load asks, and an office can share one address.
+        "/get-session": { window: 60, max: 600 },
         "/sign-in/email": { window: 60, max: 10 },
         "/sign-up/email": { window: 3600, max: config.AUTH_SIGNUPS_PER_HOUR },
       },

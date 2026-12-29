@@ -7,6 +7,7 @@ import { ExportDialog } from "@/components/export-dialog";
 import { ListMessage } from "@/components/list-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useInAccount } from "@/data/repository-provider";
 import { DemoButton } from "@/features/demo/demo-button";
 import { filterByName } from "@/domain/workflow/search";
 import type { WorkflowSummary } from "@/domain/workflow/types";
@@ -32,6 +33,7 @@ interface Props {
 
 export function WorkflowList({ account, status }: Props) {
   const { state, refresh } = useWorkflowList();
+  const inAccount = useInAccount();
   const actions = useWorkflowActions(refresh);
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<OpenDialog>(null);
@@ -100,7 +102,11 @@ export function WorkflowList({ account, status }: Props) {
       {state.status === "error" && (
         <ListMessage
           title="Could not load your workflows"
-          description="Browser storage is unavailable. Private browsing or blocked site data can cause this."
+          description={
+            inAccount
+              ? "Your account could not be reached."
+              : "Browser storage is unavailable. Private browsing or blocked site data can cause this."
+          }
         >
           <Button variant="outline" onClick={() => void refresh()}>
             Try again
@@ -146,7 +152,7 @@ export function WorkflowList({ account, status }: Props) {
       )}
 
       <footer className="text-sm text-muted-foreground">
-        Everything stays in this browser. Runs are simulated: HTTP, Email and Webhook nodes return
+        {inAccount ? "Saved to your account." : "Everything stays in this browser."} Runs are simulated: HTTP, Email and Webhook nodes return
         mock responses that you edit, and never call a real service.
       </footer>
 

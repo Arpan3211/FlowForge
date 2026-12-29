@@ -1,5 +1,10 @@
 import { z, ZodError } from "zod";
-import { API_HEADER, type ApiErrorBody, type ApiErrorCode } from "@/data/http/codes";
+import {
+  API_HEADER,
+  USER_HEADER,
+  type ApiErrorBody,
+  type ApiErrorCode,
+} from "@/data/http/codes";
 import {
   AlreadyPublishedError,
   CorruptWorkflowError,
@@ -46,6 +51,7 @@ const revision = z.int().min(1);
 const graph = z.custom<WorkflowGraph>((value) => typeof value === "object" && value !== null);
 const bodies = {
   create: z.strictObject({ name: workflowNameSchema, graph: graph.optional() }),
+  import: z.strictObject({ name: workflowNameSchema, graph, importKey: workflowId }),
   rename: z.strictObject({ name: workflowNameSchema }),
   draft: z.strictObject({ revision, graph }),
   publish: z.strictObject({ revision }),
@@ -76,7 +82,10 @@ async function readBody(request: Request): Promise<unknown> {
   let size = 0;
   const reader = request.body?.getReader();
   while (reader) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch(() => {
+      // The sender went away, for example by closing the tab.
+      throw new ApiError(400, "invalid_request", "The request was cut off.");
+    });
     if (done) break;
     size += value.byteLength;
     if (size > MAX_BODY_BYTES) {
@@ -117,6 +126,9 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
       return store.listPage(after === null ? undefined : workflowId.parse(after));
     },
     POST: async (call) => call.store.create(await body(call, bodies.create)),
+  },
+  import: {
+    POST: async (call) => call.store.importWorkflow(await body(call, bodies.import)),
   },
   ":id": {
     GET: ({ store, id }) => store.get(id),
@@ -168,7 +180,9 @@ function match(path: string) {
   const names: Record<string, string> = { versions: ":version", runs: ":run" };
   const name = item === undefined ? undefined : names[part ?? ""];
   if (rest.length > 0 || (item !== undefined && !name)) return null;
-  const pattern = [id && ":id", part, name, action].filter(Boolean).join("/");
+  // "import" is a word, not an id; ids are longer and never equal it.
+  const first = id === "import" && !part ? id : id && ":id";
+  const pattern = [first, part, name, action].filter(Boolean).join("/");
   const methods = Object.hasOwn(routes, pattern) ? routes[pattern] : undefined;
   if (!methods) return null;
   const version = part === "versions" ? (item ?? "") : "";
@@ -233,6 +247,11 @@ export function createWorkflowsApi(auth: Auth, options: RepositoryOptions = {}) 
       const session = await auth.session(request.headers);
       cookies = session.cookies;
       if (!session.userId) throw new ApiError(401, "signed_out", "Sign in to continue.");
+      // Another tab may have signed in as someone else since this one loaded.
+      const meant = request.headers.get(USER_HEADER);
+      if (meant !== null && meant !== session.userId) {
+        throw new ApiError(401, "account_changed", "You are signed in as someone else now.");
+      }
 
       const handler = found.methods[request.method];
       if (!handler) throw new ApiError(405, "invalid_request", "Method not allowed.");

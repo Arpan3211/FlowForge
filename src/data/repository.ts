@@ -32,6 +32,45 @@ export interface RunHistory {
   readonly decidesInterrupted?: boolean;
   /** How often to write a run in progress, when not the default. */
   readonly saveEveryMs?: number;
+  /** Set when writes cost bandwidth: large runs in progress are then written less often. */
+  readonly partialBytesPerSecond?: number;
+}
+
+export interface ImportedWorkflow extends NewWorkflow {
+  /** The same key is imported once, however often it is sent. */
+  importKey: string;
+}
+
+/** An edit waiting in this browser that would overwrite a newer draft. */
+export interface UnsentDraft {
+  id: string;
+  workflowId: string;
+  name: string;
+  updatedAt: number;
+  /** Its workflow no longer exists. */
+  deleted: boolean;
+}
+
+/** One open editor's copy of what the server has not confirmed. */
+export interface DraftSession {
+  keep(graph: WorkflowGraph, baseRevision: number): Promise<void>;
+  /** Forgets the copy, if this graph is still the latest one. */
+  saved(graph: WorkflowGraph): Promise<void>;
+  discard(): Promise<void>;
+  /** The editor is gone; anything left may be sent by someone else. */
+  close(): void;
+}
+
+/** What a signed-in user's storage can do beyond the common interface. */
+export interface AccountStorage {
+  readonly userId: string;
+  importWorkflow(input: ImportedWorkflow): Promise<{ created: boolean }>;
+  openDraft(workflowId: string, name: string): DraftSession;
+  sendUnsent(): Promise<UnsentDraft[]>;
+  countUnsent(): Promise<number>;
+  discardAllUnsent(): Promise<void>;
+  keepAsCopy(id: string): Promise<Workflow>;
+  discard(id: string): Promise<void>;
 }
 
 export class RunNotFoundError extends Error {
@@ -70,12 +109,24 @@ export interface WorkflowStore {
 }
 
 /** The only way the UI reaches storage. */
-export interface WorkflowRepository extends WorkflowStore, RunHistory {}
+export interface WorkflowRepository extends WorkflowStore, RunHistory {
+  /** Present when the work is saved to an account. */
+  readonly account?: AccountStorage;
+}
 
 /** Storage in this browser, which the person using it may empty. */
 export interface LocalWorkflowRepository extends WorkflowRepository {
   /** Deletes every workflow, version and run. */
   clear(): Promise<void>;
+}
+
+export class SignedOutError extends Error {
+  override name = "SignedOutError";
+}
+
+/** Offline, or the server failed. The request may be tried again. */
+export class ServerUnavailableError extends Error {
+  override name = "ServerUnavailableError";
 }
 
 export class AlreadyPublishedError extends Error {

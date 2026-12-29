@@ -14,10 +14,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { useRepository } from "@/data/repository-provider";
+import { useLocalRepository } from "@/data/repository-provider";
 
 export function ClearLocalData({ onCleared }: { onCleared: () => void }) {
-  const repository = useRepository();
+  const repository = useLocalRepository();
   const [open, setOpen] = useState(false);
 
   const clear = async () => {

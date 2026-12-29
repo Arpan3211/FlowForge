@@ -1,5 +1,6 @@
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useInAccount } from "@/data/repository-provider";
 import { MAX_HISTORY_SIZE, MAX_RUNS, type RunMeta } from "@/domain/simulator/history";
 import { statusWords } from "@/features/run/run-status";
 import { sourceLabel } from "@/features/run/use-run";
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function HistoryList({ runs, selected, busy, onSelect, onDelete, onDeleteAll }: Props) {
+  const inAccount = useInAccount();
   return (
     <nav aria-label="Run history" className="flex w-60 shrink-0 flex-col border-r">
       {runs.length === 0 && <p className="p-3 text-sm text-muted-foreground">No runs yet.</p>}
@@ -61,8 +63,9 @@ export function HistoryList({ runs, selected, busy, onSelect, onDelete, onDelete
           Delete all runs
         </Button>
         <p className="text-xs text-muted-foreground">
-          Keeps the newest {MAX_RUNS} runs, up to about {MAX_HISTORY_SIZE / 1_000_000} MB, in this
-          browser.
+          {inAccount
+            ? `Keeps the newest ${MAX_RUNS} runs in your account. The oldest go first.`
+            : `Keeps the newest ${MAX_RUNS} runs, up to about ${MAX_HISTORY_SIZE / 1_000_000} MB, in this browser.`}
         </p>
       </div>
     </nav>

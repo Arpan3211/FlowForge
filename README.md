@@ -107,7 +107,8 @@ This has not been tested with a real screen reader.
 
 - **Not secure for real secrets.** Data is stored unencrypted. Masking of
   sensitive values in runs is best-effort.
-- Work lives in one browser profile: no sync, sharing or collaboration yet.
+- No sharing or collaboration. Guest work lives in one browser profile.
+- The app cannot be loaded while offline.
 - Accounts have no email verification or password reset.
 - The editor is designed for desktop screens.
 - Run history keeps 20 runs and about 5 MB per workflow.
@@ -141,11 +142,11 @@ database password.
 2. In Vercel, choose **Add New → Project** and import it.
 3. Keep the detected Next.js settings and press **Deploy**.
 
-## Accounts (optional, in progress)
+## Accounts (optional)
 
-Sign-up, sign-in and a workflow API work when a database is configured.
-**Workflows are not saved to the server yet**: the screens keep them in the
-browser until importing is built. See [docs/backend.md](docs/backend.md).
+With a database configured you can sign in, and workflows, versions and run
+history are saved to your account, with offline edits kept until they can be
+sent. Guests keep working in the browser. Runs are simulated either way. See [docs/backend.md](docs/backend.md).
 
 ```bash
 cp .env.example .env.local   # then fill it in

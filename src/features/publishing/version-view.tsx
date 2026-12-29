@@ -57,7 +57,8 @@ export function VersionView({ workflowId, version }: { workflowId: string; versi
               {state.version.name}, version {state.version.version}
             </h1>
             <p className="flex items-center gap-1 text-sm text-muted-foreground">
-              <Lock aria-hidden className="size-4" /> Read-only
+              <Lock aria-hidden className="size-4" /> Read-only, saved{" "}
+              {repository.account ? "in your account" : "in this browser"}
             </p>
           </>
         )}
@@ -76,7 +77,7 @@ export function VersionView({ workflowId, version }: { workflowId: string; versi
       {state.status === "error" && (
         <ListMessage
           title="Could not open this version"
-          description="Browser storage could not be reached. Reload to try again."
+          description="Storage could not be reached. Reload to try again."
         />
       )}
       {state.status === "ready" && <Published version={state.version} />}

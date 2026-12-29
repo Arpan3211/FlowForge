@@ -3,12 +3,14 @@
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { Activity, ArrowLeft, Upload } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ExportDialog } from "@/components/export-dialog";
 import { useRepository } from "@/data/repository-provider";
 import { DEFAULT_NODE_SIZE, freePosition } from "@/domain/workflow/layout";
+import { copyName } from "@/domain/workflow/naming";
 import { serializeWorkflow } from "@/domain/workflow/transfer";
 import type { Workflow } from "@/domain/workflow/types";
 import { countSamples } from "@/domain/workflow/versions";
@@ -52,8 +54,13 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
   const store = useEditorStore();
   const flow = useReactFlow();
   const canvas = useRef<HTMLDivElement>(null);
-  const { status, flush, settle, markConflict } = useAutosave(id, workflow.draft.revision);
+  const { status, flush, settle, markConflict, discard } = useAutosave(
+    id,
+    name,
+    workflow.draft.revision,
+  );
   const repository = useRepository();
+  const router = useRouter();
   const [showIssues, setShowIssues] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const runner = useRun(id);
@@ -83,6 +90,23 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
     if (result.reason === "invalid") setShowIssues(true);
     if (result.reason === "conflict") markConflict();
     toast.error(result.message);
+  };
+
+  const keepAsCopy = async () => {
+    try {
+      const names = (await repository.list()).map((item) => item.name);
+      const { graph } = store.getState();
+      const copy = await repository.create({ name: copyName(name, names), graph });
+      await discard();
+      toast.success(`Kept as “${copy.summary.name}”`);
+      router.replace(`/workflows/${copy.summary.id}`);
+    } catch {
+      toast.error("Could not make a copy. Your changes are still on screen.");
+    }
+  };
+  const discardMine = async () => {
+    await discard();
+    window.location.reload();
   };
 
   const autoLayout = useCallback(() => {
@@ -138,7 +162,14 @@ function EditorLayout({ workflow }: { workflow: Workflow }) {
           </Link>
         </Button>
         <h1 className="min-w-0 truncate font-semibold">{name}</h1>
-        <SaveStatusBadge status={status} onRetry={flush} onDownload={download} />
+        <SaveStatusBadge
+          status={status}
+          inAccount={Boolean(repository.account)}
+          onRetry={flush}
+          onDownload={download}
+          onKeepCopy={() => void keepAsCopy()}
+          onDiscard={() => void discardMine()}
+        />
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {view === "edit" ? (
             <>

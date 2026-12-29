@@ -15,6 +15,7 @@ import {
   QuotaExceededError,
   RevisionConflictError,
   WorkflowNotFoundError,
+  type ImportedWorkflow,
   type NewWorkflow,
   type RepositoryOptions,
   type WorkflowStore,
@@ -53,6 +54,8 @@ export interface WorkflowDoc {
   /** The highest version number used. */
   lastVersion: number;
   publishedRevision?: number;
+  /** Set on an imported workflow, so that importing again finds it. */
+  importKey?: string;
   bytes: number;
 }
 
@@ -145,19 +148,44 @@ export class MongoWorkflowRepository implements WorkflowStore {
     };
   }
 
-  async create(input: NewWorkflow): Promise<Workflow> {
+  create(input: NewWorkflow): Promise<Workflow> {
+    return this.insert(input).then((result) => result.workflow!);
+  }
+
+  async importWorkflow({ importKey, ...input }: ImportedWorkflow): Promise<{ created: boolean }> {
+    return { created: (await this.insert(input, importKey)).created };
+  }
+
+  private async insert(input: NewWorkflow, importKey?: string) {
     const workflow = newWorkflow(input, this.options);
     const { id, ...summary } = workflow.summary;
     const graph = encodeGraph(workflow.draft.graph, this.options.box, this.userId);
     const bytes = sizeOf(graph);
-    await this.write(async (session) => {
+    return this.write(async (session) => {
+      if (importKey) {
+        const found = await this.workflows.findOne(
+          { userId: this.userId, importKey },
+          { session, projection: { _id: 1 } },
+        );
+        if (found) return { created: false, workflow: null };
+      }
+      // Writes the usage record, so two imports of one key cannot both pass.
       await this.reserve(session, bytes, 1);
       await this.workflows.insertOne(
-        { ...summary, _id: id, userId: this.userId, revision: 1, graph, lastVersion: 0, bytes },
+        {
+          ...summary,
+          _id: id,
+          userId: this.userId,
+          revision: 1,
+          graph,
+          lastVersion: 0,
+          bytes,
+          ...(importKey && { importKey }),
+        },
         { session },
       );
+      return { created: true, workflow };
     });
-    return workflow;
   }
 
   async rename(id: string, name: string): Promise<void> {

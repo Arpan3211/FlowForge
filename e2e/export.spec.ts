@@ -12,7 +12,7 @@ test("exports sample output only when asked", async ({ page }) => {
   await page
     .getByRole("textbox", { name: "Sample output (sample data)" })
     .fill('{"note": "pasted-response"}');
-  await expect(page.getByRole("status").filter({ hasText: /^Saved$/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /^Saved in this browser$/ })).toBeVisible();
   await page.getByRole("link", { name: "All workflows" }).click();
 
   const exported = async (include: boolean) => {

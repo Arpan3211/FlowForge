@@ -14,22 +14,16 @@ import {
   QuotaExceededError,
   RevisionConflictError,
   RunNotFoundError,
+  ServerUnavailableError,
+  SignedOutError,
   VersionNotFoundError,
   WorkflowNotFoundError,
+  type ImportedWorkflow,
   type NewWorkflow,
   type WorkflowRepository,
 } from "../repository";
 import type { RunMeta, RunRecord, StoredStatus } from "@/domain/simulator/history";
-import { API_HEADER, type ApiErrorBody } from "./codes";
-
-export class SignedOutError extends Error {
-  override name = "SignedOutError";
-}
-
-/** Offline, or the server failed. The request may be tried again. */
-export class ServerUnavailableError extends Error {
-  override name = "ServerUnavailableError";
-}
+import { API_HEADER, USER_HEADER, type ApiErrorBody } from "./codes";
 
 /** The request was refused for its size. */
 class TooLargeError extends Error {
@@ -39,6 +33,7 @@ class TooLargeError extends Error {
 function toError(body: Partial<ApiErrorBody>, id: string): Error {
   const message = body.message ?? "The server could not be reached.";
   switch (body.code) {
+    case "account_changed":
     case "signed_out":
       return new SignedOutError(message);
     case "not_found":
@@ -76,6 +71,10 @@ interface Page<T> {
 interface Options {
   baseUrl?: string;
   fetch?: typeof fetch;
+  /** The account this tab was opened for. The server refuses any other. */
+  userId?: string;
+  /** The session ended, or now belongs to someone else. */
+  onSignedOut?: () => void;
 }
 
 /**
@@ -86,6 +85,7 @@ export class HttpWorkflowRepository implements WorkflowRepository {
   readonly decidesInterrupted = true;
   /** Each write sends the whole log, so less often than to a local store. */
   readonly saveEveryMs = 5000;
+  readonly partialBytesPerSecond = 10_000;
 
   constructor(private readonly options: Options = {}) {}
 
@@ -103,6 +103,11 @@ export class HttpWorkflowRepository implements WorkflowRepository {
 
   create(input: NewWorkflow): Promise<Workflow> {
     return this.send("POST", "", "", { name: input.name, graph: input.graph });
+  }
+
+  async importWorkflow({ name, graph, importKey }: ImportedWorkflow) {
+    const body = { name, graph, importKey };
+    return this.send<{ created: boolean }>("POST", "/import", "", body);
   }
 
   async rename(id: string, name: string): Promise<void> {
@@ -212,6 +217,7 @@ export class HttpWorkflowRepository implements WorkflowRepository {
         method,
         headers: {
           [API_HEADER]: "1",
+          ...(this.options.userId && { [USER_HEADER]: this.options.userId }),
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -220,7 +226,11 @@ export class HttpWorkflowRepository implements WorkflowRepository {
     } catch {
       throw new ServerUnavailableError("The server could not be reached.");
     }
-    if (!response.ok) throw toError((value ?? {}) as Partial<ApiErrorBody>, id);
+    if (!response.ok) {
+      const error = toError((value ?? {}) as Partial<ApiErrorBody>, id);
+      if (error instanceof SignedOutError) this.options.onSignedOut?.();
+      throw error;
+    }
     return value as T;
   }
 }
