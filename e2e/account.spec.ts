@@ -10,12 +10,14 @@ test("creates an account, signs out and signs in again", async ({ page }) => {
   await page.getByLabel("Password").fill("a long test password");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page).toHaveURL("/");
+  await page.getByRole("link", { name: "Account" }).click();
+  await expect(page.getByRole("main").getByText(email)).toBeVisible();
 
   // The session cookie is out of reach of page scripts.
   expect(await page.evaluate(() => document.cookie)).not.toContain("session_token");
   await page.reload();
-  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByRole("main").getByText(email)).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
@@ -25,7 +27,8 @@ test("creates an account, signs out and signs in again", async ({ page }) => {
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Invalid email or password");
   await page.getByLabel("Password").fill("a long test password");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "Account" })).toBeVisible();
 });
 
 test("refuses a sign-in posted from another site", async ({ request }) => {

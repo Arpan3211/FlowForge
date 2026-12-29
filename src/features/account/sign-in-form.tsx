@@ -1,12 +1,15 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "./auth-client";
 
 export function SignInForm() {
+  const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,6 +32,10 @@ export function SignInForm() {
             ? "Too many attempts. Try again later."
             : (refused.message ?? "That did not work."),
         );
+      } else {
+        toast.success(`Signed in as ${email}`);
+        // Replaced, so that Back does not return to the form.
+        router.replace("/");
       }
     } catch {
       setError("The server could not be reached.");
