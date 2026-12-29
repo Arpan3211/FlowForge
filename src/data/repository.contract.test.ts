@@ -5,16 +5,8 @@ import { graphOf } from "@/domain/workflow/test-fixtures";
 import { FlowForgeDatabase } from "./dexie/database";
 import { DexieWorkflowRepository } from "./dexie/dexie-repository";
 import { MemoryWorkflowRepository } from "./memory/memory-repository";
-import {
-  CorruptWorkflowError,
-  InvalidGraphError,
-  RevisionConflictError,
-  RunNotFoundError,
-  VersionNotFoundError,
-  WorkflowNotFoundError,
-  type RepositoryOptions,
-  type WorkflowRepository,
-} from "./repository";
+import { RunNotFoundError, type LocalWorkflowRepository } from "./repository";
+import { describeWorkflowStore, tickingClock, type Harness } from "./store-contract";
 
 const run = (workflowId: string, id: string, startedAt: number, status = "running") => ({
   id,
@@ -27,24 +19,11 @@ const run = (workflowId: string, id: string, startedAt: number, status = "runnin
   ],
 });
 
-/** A clock that moves one second per call, so ordering is predictable. */
-function options(): RepositoryOptions {
-  let tick = 0;
-  return { now: () => new Date(Date.UTC(2026, 0, 1, 0, 0, tick++)) };
-}
-
-interface Harness {
-  repository: WorkflowRepository;
-  /** Damages stored data behind the repository's back. */
-  corruptDraft(id: string, draft: Record<string, unknown>): Promise<void>;
-  corruptSummary(id: string, patch: Record<string, unknown>): Promise<void>;
-}
-
-const implementations: [string, () => Harness][] = [
+const implementations: [string, () => Harness<LocalWorkflowRepository>][] = [
   [
     "memory",
     () => {
-      const repository = new MemoryWorkflowRepository(options());
+      const repository = new MemoryWorkflowRepository(tickingClock());
       return {
         repository,
         corruptDraft: async (id, draft) => repository.overwriteRaw(id, { draft }),
@@ -58,7 +37,7 @@ const implementations: [string, () => Harness][] = [
     () => {
       const db = new FlowForgeDatabase(crypto.randomUUID());
       return {
-        repository: new DexieWorkflowRepository(db, options()),
+        repository: new DexieWorkflowRepository(db, tickingClock()),
         corruptDraft: async (id, draft) => {
           await db.table("drafts").put({ ...draft, workflowId: id });
         },
@@ -70,140 +49,15 @@ const implementations: [string, () => Harness][] = [
   ],
 ];
 
-/** A graph that passes the types but not the structural rules. */
-function loopedGraph() {
-  const graph = graphOf(["a", "b"], [["a", "b"]]);
-  const [edge] = Object.values(graph.edges);
-  Object.assign(graph.edges, {
-    back: { ...edge, id: "back", source: "b", target: "a" },
-  });
-  return graph;
-}
+describe.each(implementations)("%s", (name, make) => {
+  describeWorkflowStore(name, make);
+});
 
-// Any future implementation, including a real API, has to pass this suite.
-describe.each(implementations)("%s workflow repository", (_, make) => {
-  let harness: Harness;
-  let repository: WorkflowRepository;
+// Run history moves to the server in step 3.
+describe.each(implementations)("%s run history", (_, make) => {
+  let repository: LocalWorkflowRepository;
   beforeEach(() => {
-    harness = make();
-    repository = harness.repository;
-  });
-
-  it("lists the most recently updated workflow first", async () => {
-    const first = await repository.create({ name: "First" });
-    await repository.create({ name: "Second" });
-    await repository.rename(first.summary.id, "Renamed");
-
-    const names = (await repository.list()).map((item) => item.name);
-    expect(names).toEqual(["Renamed", "Second"]);
-  });
-
-  it("stores and returns the graph", async () => {
-    const graph = graphOf(["a", "b"], [["a", "b"]]);
-    const { summary } = await repository.create({ name: "Flow", graph });
-
-    const stored = await repository.get(summary.id);
-    expect(stored.draft).toEqual({ workflowId: summary.id, revision: 1, graph });
-    expect(stored.summary.nodeCount).toBe(2);
-  });
-
-  it("bumps the revision on save and refuses a stale writer", async () => {
-    const { summary } = await repository.create({ name: "Flow" });
-
-    const saved = await repository.saveDraft(summary.id, 1, graphOf(["a"]));
-    expect(saved.revision).toBe(2);
-    await expect(repository.saveDraft(summary.id, 1, graphOf([]))).rejects.toThrow(
-      RevisionConflictError,
-    );
-    expect((await repository.get(summary.id)).summary.nodeCount).toBe(1);
-  });
-
-  it("rejects a blank name", async () => {
-    await expect(repository.create({ name: "   " })).rejects.toThrow();
-    expect(await repository.list()).toEqual([]);
-  });
-
-  it("deletes, and reports missing workflows", async () => {
-    const { summary } = await repository.create({ name: "Flow" });
-    await repository.delete(summary.id);
-
-    expect(await repository.list()).toEqual([]);
-    await expect(repository.get(summary.id)).rejects.toThrow(WorkflowNotFoundError);
-    await expect(repository.rename(summary.id, "x")).rejects.toThrow(WorkflowNotFoundError);
-  });
-
-  it("never stores a graph that get() could not read", async () => {
-    await expect(repository.create({ name: "Bad", graph: loopedGraph() })).rejects.toThrow(
-      InvalidGraphError,
-    );
-    const { summary } = await repository.create({ name: "Good" });
-    await expect(repository.saveDraft(summary.id, 1, loopedGraph())).rejects.toThrow(
-      "form a loop",
-    );
-
-    expect((await repository.list()).map((item) => item.name)).toEqual(["Good"]);
-    expect((await repository.get(summary.id)).draft.revision).toBe(1);
-  });
-
-  it("refuses to store the same connection twice", async () => {
-    const graph = graphOf(["a", "b"], [["a", "b"]]);
-    const [edge] = Object.values(graph.edges);
-    Object.assign(graph.edges, { again: { ...edge, id: "again" } });
-    const { summary } = await repository.create({ name: "Flow" });
-
-    await expect(repository.saveDraft(summary.id, 1, graph)).rejects.toThrow("duplicates");
-  });
-
-  it("accepts an incomplete node config", async () => {
-    const graph = graphOf(["a"]);
-    Object.values(graph.nodes)[0]!.config = { url: "" };
-    const { summary } = await repository.create({ name: "Draft", graph });
-
-    expect((await repository.get(summary.id)).draft.graph).toEqual(graph);
-  });
-
-  it("reports damaged data, returns it raw and can delete it", async () => {
-    const { summary } = await repository.create({ name: "Flow" });
-    await harness.corruptDraft(summary.id, { revision: 1, graph: loopedGraph() });
-
-    await expect(repository.get(summary.id)).rejects.toThrow(CorruptWorkflowError);
-    expect(JSON.stringify(await repository.getRaw(summary.id))).toContain('"back"');
-    await repository.delete(summary.id);
-    expect(await repository.list()).toEqual([]);
-  });
-
-  it("publishes numbered versions that later edits do not change", async () => {
-    const graph = graphOf(["a"]);
-    Object.values(graph.nodes)[0]!.sampleOutput = { token: "secret" };
-    const { summary } = await repository.create({ name: "Flow", graph });
-
-    const first = await repository.publish(summary.id, 1);
-    expect(first.version).toBe(1);
-    expect(JSON.stringify(first)).not.toContain("secret");
-
-    await repository.saveDraft(summary.id, 1, graphOf(["a", "b"]));
-    const second = await repository.publish(summary.id, 2);
-
-    expect(second.version).toBe(2);
-    expect(await repository.getVersion(summary.id, 1)).toEqual(first);
-    expect((await repository.listVersions(summary.id)).map((v) => v.version)).toEqual([2, 1]);
-  });
-
-  it("refuses to publish a draft someone else has changed", async () => {
-    const { summary } = await repository.create({ name: "Flow" });
-    await repository.saveDraft(summary.id, 1, graphOf(["a"]));
-
-    await expect(repository.publish(summary.id, 1)).rejects.toThrow(RevisionConflictError);
-    expect(await repository.listVersions(summary.id)).toEqual([]);
-  });
-
-  it("deletes versions with their workflow", async () => {
-    const { summary } = await repository.create({ name: "Flow" });
-    await repository.publish(summary.id, 1);
-    await repository.delete(summary.id);
-
-    expect(await repository.listVersions(summary.id)).toEqual([]);
-    await expect(repository.getVersion(summary.id, 1)).rejects.toThrow(VersionNotFoundError);
+    repository = make().repository;
   });
 
   it("stores runs newest first, updates and deletes them", async () => {
@@ -246,16 +100,15 @@ describe.each(implementations)("%s workflow repository", (_, make) => {
     expect(await repository.listRuns("w")).toEqual([]);
   });
 
-  it("still lists everything when one summary is damaged", async () => {
-    await repository.create({ name: "Fine" });
-    const { summary } = await repository.create({ name: "Broken" });
-    await harness.corruptSummary(summary.id, { name: 7 });
+  it("empties everything, runs included", async () => {
+    const { summary } = await repository.create({ name: "Flow" });
+    await repository.publish(summary.id, 1);
+    await repository.saveRun(run(summary.id, "a", 1));
 
-    const items = await repository.list();
-    expect(items.map((item) => [item.name, Boolean(item.damaged)])).toEqual([
-      ["Fine", false],
-      ["Unreadable workflow", true],
-    ]);
-    await expect(repository.get(summary.id)).rejects.toThrow(CorruptWorkflowError);
+    await repository.clear();
+
+    expect(await repository.list()).toEqual([]);
+    expect(await repository.listVersions(summary.id)).toEqual([]);
+    expect(await repository.listRuns(summary.id)).toEqual([]);
   });
 });

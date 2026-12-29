@@ -86,7 +86,23 @@ export function createAuth(config: ServerConfig, client: MongoClient) {
     },
   });
   return {
+    config,
+    client,
+    db,
     ready,
+    /** Who is asking. `cookies` renews the session and must be sent back. */
+    async session(headers: Headers) {
+      await ready();
+      const result = await auth.api.getSession({ headers, returnHeaders: true });
+      return {
+        userId: result.response?.user.id ?? null,
+        cookies: result.headers.getSetCookie(),
+      };
+    },
+    /** The same list of origins that guards the account routes. */
+    async trusts(origin: string): Promise<boolean> {
+      return (await auth.$context).isTrustedOrigin(origin);
+    },
     /** Every request goes through this, never `auth.handler` directly. */
     async handle(request: Request): Promise<Response> {
       await ready();

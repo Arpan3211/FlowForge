@@ -13,6 +13,7 @@ const next = spawn("npx", ["next", "start", "--port", port], {
     BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
     BETTER_AUTH_URL: `http://localhost:${port}`,
     AUTH_SIGNUPS_PER_HOUR: "1000",
+    ENCRYPTION_KEYS: `v1:${randomBytes(32).toString("base64")}`,
   },
 });
 

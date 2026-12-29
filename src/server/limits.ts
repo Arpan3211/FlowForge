@@ -31,6 +31,12 @@ export async function ensureIndexes(db: Db): Promise<void> {
     unique("user", "email"),
     unique("session", "token"),
     unique("rateLimit", "key"),
+    db.collection("workflows").createIndex({ userId: 1, _id: 1 }),
+    db
+      .collection("versions")
+      .createIndex({ userId: 1, workflowId: 1, version: 1 }, { unique: true }),
+    db.collection("runs").createIndex({ userId: 1, workflowId: 1 }),
+    db.collection("runLogs").createIndex({ userId: 1, workflowId: 1 }),
     windows(db).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     // Better Auth does not remove expired sessions by itself.
     db.collection("session").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),

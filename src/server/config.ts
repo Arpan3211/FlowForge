@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseKeys } from "./crypto";
 
 const whole = (fallback: number) => z.coerce.number().int().min(0).default(fallback);
 
@@ -9,6 +10,15 @@ const schema = z.object({
   BETTER_AUTH_URL: z.url(),
   MAX_USERS: whole(100),
   AUTH_SIGNUPS_PER_HOUR: whole(5),
+  ENCRYPTION_KEYS: z.string("Required").transform((text, ctx) => {
+    try {
+      return parseKeys(text);
+    } catch (error) {
+      ctx.addIssue({ code: "custom", message: (error as Error).message });
+      return z.NEVER;
+    }
+  }),
+  USER_QUOTA_BYTES: whole(5_000_000),
 });
 
 export type ServerConfig = z.infer<typeof schema>;

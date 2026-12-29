@@ -241,6 +241,13 @@ Backend
 - Test MongoDB is `mongodb-memory-server`; its version is pinned in
   `package.json` because newer builds do not run on Ubuntu 20.04.
 - Never commit secrets; `.env.example` holds names only.
+- Workflow requests go through `server/api/workflows-api.ts`, which checks the
+  session, origin and write rate. The store is built for one user id.
+- Every write and its quota change share a transaction
+  (`server/repository/mongo-repository.ts`).
+- `data/store-contract.ts` is the suite every store passes, HTTP included.
+- A draft revision is published at most once, in every implementation.
+- The screens use the browser store until step 4. Do not suggest cloud saving.
 
 General
 

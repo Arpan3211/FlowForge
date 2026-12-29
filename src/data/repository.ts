@@ -36,10 +36,10 @@ export class RunNotFoundError extends Error {
 }
 
 /**
- * The only way the UI reaches storage. Everything is async and returns domain
- * objects, so an HTTP implementation can replace IndexedDB.
+ * Workflows, drafts and versions. Everything is async and returns domain
+ * objects, so it can be backed by IndexedDB or by the HTTP API.
  */
-export interface WorkflowRepository extends RunHistory {
+export interface WorkflowStore {
   /** Most recently updated first. Never fails because of one bad record. */
   list(): Promise<WorkflowSummary[]>;
   /** Fails with CorruptWorkflowError if the stored data cannot be read. */
@@ -53,13 +53,37 @@ export interface WorkflowRepository extends RunHistory {
   saveDraft(id: string, expectedRevision: number, graph: WorkflowGraph): Promise<Draft>;
   /**
    * Copies the stored draft, without sample output, into the next version. Fails
-   * with RevisionConflictError unless the draft is still at `expectedRevision`.
+   * with RevisionConflictError unless the draft is still at `expectedRevision`,
+   * and with AlreadyPublishedError if that revision has a version already.
    * There is deliberately no way to change a version afterwards.
    */
   publish(id: string, expectedRevision: number): Promise<Version>;
   /** Newest first. Never fails because of one bad record. */
   listVersions(id: string): Promise<VersionEntry[]>;
   getVersion(id: string, version: number): Promise<Version>;
+}
+
+/** The only way the UI reaches storage. */
+export interface WorkflowRepository extends WorkflowStore, RunHistory {}
+
+/** Storage in this browser, which the person using it may empty. */
+export interface LocalWorkflowRepository extends WorkflowRepository {
+  /** Deletes every workflow, version and run. */
+  clear(): Promise<void>;
+}
+
+export class AlreadyPublishedError extends Error {
+  override name = "AlreadyPublishedError";
+  constructor() {
+    super("This draft is already published.");
+  }
+}
+
+export class QuotaExceededError extends Error {
+  override name = "QuotaExceededError";
+  constructor(message = "Your storage is full. Delete a workflow to free space.") {
+    super(message);
+  }
 }
 
 export class VersionNotFoundError extends Error {
@@ -96,7 +120,7 @@ export class CorruptWorkflowError extends Error {
 /** A write was refused because get() could not have read it back. */
 export class InvalidGraphError extends Error {
   override name = "InvalidGraphError";
-  constructor(reason: string) {
+  constructor(readonly reason: string) {
     super(`The workflow was not saved: ${reason}`);
   }
 }

@@ -1,6 +1,5 @@
-import { AccountLink } from "@/features/account/account-link";
-import { WorkflowList } from "@/features/workflow-list/workflow-list";
+import { Home } from "@/features/account/home";
 
-export default function Home() {
-  return <WorkflowList account={<AccountLink />} />;
+export default function HomePage() {
+  return <Home />;
 }

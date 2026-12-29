@@ -24,7 +24,13 @@ type OpenDialog =
   | { type: "export"; workflow: WorkflowSummary; samples: number }
   | null;
 
-export function WorkflowList({ account }: { account?: ReactNode }) {
+interface Props {
+  account?: ReactNode;
+  /** Shown under the heading; `refresh` reloads the list. */
+  status?: (refresh: () => void) => ReactNode;
+}
+
+export function WorkflowList({ account, status }: Props) {
   const { state, refresh } = useWorkflowList();
   const actions = useWorkflowActions(refresh);
   const [query, setQuery] = useState("");
@@ -86,6 +92,8 @@ export function WorkflowList({ account }: { account?: ReactNode }) {
           </Button>
         </div>
       </header>
+
+      {status?.(() => void refresh())}
 
       {state.status === "loading" && <ListSkeleton />}
 

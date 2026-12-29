@@ -28,22 +28,23 @@ import {
 } from "@/domain/simulator/history";
 import type { RunEvent } from "@/domain/simulator/types";
 import {
+  AlreadyPublishedError,
   RevisionConflictError,
   WorkflowNotFoundError,
   type NewWorkflow,
+  type LocalWorkflowRepository,
   type RepositoryOptions,
-  type WorkflowRepository,
 } from "../repository";
 
 /** Kept as loose as a real store, so damaged data can exist here too. */
 interface StoredRecord {
   summary: Record<string, unknown>;
   draft: Record<string, unknown>;
-  versions?: Version[];
+  versions?: (Version & { revision?: number })[];
 }
 
 /** In-memory implementation for tests. Copies on the way in and out. */
-export class MemoryWorkflowRepository implements WorkflowRepository {
+export class MemoryWorkflowRepository implements LocalWorkflowRepository {
   private readonly items = new Map<string, StoredRecord>();
   private readonly runs = new Map<string, Map<string, { meta: RunMeta; events: RunEvent[] }>>();
 
@@ -99,8 +100,9 @@ export class MemoryWorkflowRepository implements WorkflowRepository {
     if (workflow.draft.revision !== expectedRevision) throw new RevisionConflictError(id);
 
     const versions = (item.versions ??= []);
+    if (versions.some((v) => v.revision === expectedRevision)) throw new AlreadyPublishedError();
     const version = newVersion(workflow, versions.map((v) => v.version), this.options);
-    versions.push(structuredClone(version));
+    versions.push(structuredClone({ ...version, revision: expectedRevision }));
     return version;
   }
 
@@ -151,6 +153,11 @@ export class MemoryWorkflowRepository implements WorkflowRepository {
     let runs = this.runs.get(workflowId);
     if (!runs) this.runs.set(workflowId, (runs = new Map()));
     return runs;
+  }
+
+  async clear(): Promise<void> {
+    this.items.clear();
+    this.runs.clear();
   }
 
   /** For tests: plants stored data that bypasses every check. */

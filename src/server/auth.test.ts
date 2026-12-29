@@ -28,6 +28,7 @@ async function setup(env: Record<string, string> = {}) {
     MONGODB_DB: `test${++databases}`,
     BETTER_AUTH_SECRET: "test-only-secret-of-enough-length-000",
     BETTER_AUTH_URL: URL,
+    ENCRYPTION_KEYS: `v1:${Buffer.alloc(32, 1).toString("base64")}`,
     AUTH_SIGNUPS_PER_HOUR: "100",
     ...env,
   })!;
@@ -171,7 +172,17 @@ describe("configuration", () => {
     MONGODB_URI: "mongodb://localhost",
     BETTER_AUTH_SECRET: "x".repeat(32),
     BETTER_AUTH_URL: "https://app.example.test",
+    ENCRYPTION_KEYS: `v1:${Buffer.alloc(32, 1).toString("base64")}`,
   };
+
+  it("requires whole encryption keys, without printing them", () => {
+    expect(() => readServerConfig({ ...full, ENCRYPTION_KEYS: undefined })).toThrow(
+      /ENCRYPTION_KEYS/,
+    );
+    expect(() => readServerConfig({ ...full, ENCRYPTION_KEYS: "v1:c2hvcnQ=" })).toThrow(
+      /ENCRYPTION_KEYS(?!.*c2hvcnQ)/,
+    );
+  });
 
   it("is off without a database", () => {
     expect(readServerConfig({})).toBeNull();

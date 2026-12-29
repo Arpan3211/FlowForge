@@ -10,7 +10,7 @@ Stack: Next.js route handlers, the official MongoDB driver, Better Auth, Zod.
 | Step | Content | State |
 | --- | --- | --- |
 | 1 | Database setup and accounts | Done |
-| 2 | Workflow, draft and version APIs, `HttpRepository`, quota, isolation tests | Not started |
+| 2 | Workflow, draft and version APIs, `HttpRepository`, quota, encryption, isolation tests | Done; the screens still save in the browser |
 | 3 | Run history | Not started |
 | 4 | Import, offline handling, account switching | Not started |
 
@@ -34,7 +34,7 @@ Stack: Next.js route handlers, the official MongoDB driver, Better Auth, Zod.
 | Cap on the number of accounts (`MAX_USERS`) | No such option | `takePlace` |
 | Indexes before the first request | It builds them in the background; early requests could duplicate rows | `ensureIndexes` |
 | Removing expired sessions and counters | It does not expire them | TTL indexes |
-| Origin checks on our own routes (step 2) | Its checks cover only its routes | to build |
+| Origin checks on our own routes | Its checks cover only its routes | `server/api/workflows-api.ts` |
 | Configuration that fails closed | It only requires a secret | `server/config.ts` |
 
 ### Things to know
@@ -53,11 +53,11 @@ Stack: Next.js route handlers, the official MongoDB driver, Better Auth, Zod.
 - A sign-up that fails after taking a place keeps it, so the cap can only err
   low. There is no account deletion.
 
-## Collections (steps 2 and 3)
+## Collections (runs are step 3)
 
 | Collection | Holds | Indexes |
 | --- | --- | --- |
-| `workflows` | `userId`, name, node count, revision, last version number, draft graph | `{userId, updatedAt, _id}` |
+| `workflows` | `userId`, name, node count, revision, last version number, published revision, draft graph, size | `{userId, _id}` |
 | `versions` | `userId`, `workflowId`, number, name, graph | unique `{userId, workflowId, version}` |
 | `runs` | status, source, time, size, note, heartbeat | unique `{userId, workflowId, runId}`; `{userId, workflowId, startedAt}` |
 | `runLogs` | masked events | unique `{userId, workflowId, runId}` |
@@ -66,7 +66,7 @@ Stack: Next.js route handlers, the official MongoDB driver, Better Auth, Zod.
 Graphs are stored as JSON text: nothing searches inside them, and user-chosen
 keys such as `a.b` or `$x` are never read as database syntax.
 
-## API routes (steps 2 and 3)
+## API routes (runs are step 3)
 
 | Route | Methods |
 | --- | --- |
@@ -75,7 +75,8 @@ keys such as `a.b` or `$x` are never read as database syntax.
 | `/api/workflows/:id` | GET, PATCH, DELETE |
 | `/api/workflows/:id/raw` | GET |
 | `/api/workflows/:id/draft` | PUT with the expected revision |
-| `/api/workflows/:id/versions` | GET (paged), POST (publish) |
+| `/api/workflows/:id/publish` | POST with the expected revision |
+| `/api/workflows/:id/versions` | GET (paged) |
 | `/api/workflows/:id/versions/:n` | GET only |
 | `/api/workflows/:id/runs` | GET (paged), DELETE |
 | `/api/workflows/:id/runs/:runId` | GET, PUT, PATCH, DELETE |
@@ -83,22 +84,31 @@ keys such as `a.b` or `$x` are never read as database syntax.
 ## Rules
 
 - One wrapper reads the session; every query includes `userId`. Another user's id
-  is "not found". A test tries every route as a second user.
+  is "not found", and their list of versions is empty, as for an id that never
+  existed. Tests try every route signed out and as a second user.
+- **Cross-site requests:** anything but GET needs a trusted `Origin`, the
+  `X-FlowForge` header and, with a body, a JSON content type.
+- 300 writes a minute per user. A body over 2.1 MB is refused while being read.
+- A revision can be published once. Publishing it again is "already published",
+  so that of two concurrent publishes exactly one makes a version. The browser
+  stores follow the same rule.
 - A draft save is one update matching id, user and revision. Publish checks the
   revision, validates with `validateWorkflow` and inserts the version in one
   transaction.
-- **Storage quota:** one total per user for drafts, versions and runs. Every
+- **Storage quota** (`USER_QUOTA_BYTES`, 5 MB): one total per user for drafts, versions and runs. Every
   write adjusts a `usage` document in the same transaction as the data, with the
   limit in the update's filter, so concurrent requests cannot pass it together.
   Also: 100 workflows, 50 versions each, 20 runs per workflow.
 - **Delete** removes a workflow, its versions, runs and run logs and returns the
   quota in one transaction. A test makes one part fail and checks that nothing
   was removed.
-- **Encryption:** sensitive header values and sample outputs use AES-256-GCM.
-  Each value records its key version; `ENCRYPTION_KEYS` lists old and new keys
-  so that a key can be rotated.
-- The server masks run events again. Requests are capped: 2 MB per graph, 4 MB
-  per run (Vercel allows 4.5 MB).
+- **Encryption:** sensitive header values and sample outputs use AES-256-GCM,
+  with the owner's id authenticated. Each value records its key version;
+  `ENCRYPTION_KEYS` lists old and new keys so that a key can be rotated. Secrets
+  typed anywhere else, such as a URL or a body, are not encrypted.
+- Lists are paged: 50 workflows, or 20 versions and about 3 MB.
+- Step 3: the server masks run events again, and caps a run at 4 MB (Vercel
+  allows 4.5 MB).
 - **Account switch:** cached unsaved drafts are stored under their user's id and
   read or sent only while that user is signed in. Sign-out warns before
   discarding unsaved work.
@@ -117,4 +127,5 @@ keys such as `a.b` or `$x` are never read as database syntax.
 | `BETTER_AUTH_URL` | The site's address; https except on localhost |
 | `MAX_USERS` | Default 100; 0 closes sign-ups |
 | `AUTH_SIGNUPS_PER_HOUR` | Per address, default 5 |
-| `ENCRYPTION_KEYS` | From step 2 |
+| `ENCRYPTION_KEYS` | `id:base64` of 32 bytes, newest first |
+| `USER_QUOTA_BYTES` | Default 5,000,000 |

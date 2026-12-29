@@ -143,8 +143,9 @@ database password.
 
 ## Accounts (optional, in progress)
 
-Sign-up and sign-in work when a database is configured. **Workflows are not saved
-to the server yet**: they stay in the browser. See [docs/backend.md](docs/backend.md).
+Sign-up, sign-in and a workflow API work when a database is configured.
+**Workflows are not saved to the server yet**: the screens keep them in the
+browser until importing is built. See [docs/backend.md](docs/backend.md).
 
 ```bash
 cp .env.example .env.local   # then fill it in

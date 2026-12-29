@@ -1,4 +1,8 @@
-import { RevisionConflictError, type WorkflowRepository } from "@/data/repository";
+import {
+  AlreadyPublishedError,
+  RevisionConflictError,
+  type WorkflowRepository,
+} from "@/data/repository";
 import type { NodeCatalog } from "@/domain/workflow/catalog";
 import type { Version, WorkflowGraph } from "@/domain/workflow/types";
 import { validateWorkflow } from "@/domain/workflow/validation";
@@ -49,6 +53,9 @@ export async function publishDraft(options: Options): Promise<PublishResult> {
     return { ok: true, version: await repository.publish(workflowId, revision) };
   } catch (error) {
     if (error instanceof RevisionConflictError) return conflict;
+    if (error instanceof AlreadyPublishedError) {
+      return { ok: false, reason: "unsaved", message: error.message };
+    }
     return { ok: false, reason: "unsaved", message: "Not published: storage failed." };
   }
 }

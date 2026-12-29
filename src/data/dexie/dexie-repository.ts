@@ -27,15 +27,16 @@ import {
   type StoredStatus,
 } from "@/domain/simulator/history";
 import {
+  AlreadyPublishedError,
   RevisionConflictError,
   WorkflowNotFoundError,
   type NewWorkflow,
+  type LocalWorkflowRepository,
   type RepositoryOptions,
-  type WorkflowRepository,
 } from "../repository";
 import { FlowForgeDatabase } from "./database";
 
-export class DexieWorkflowRepository implements WorkflowRepository {
+export class DexieWorkflowRepository implements LocalWorkflowRepository {
   constructor(
     private readonly db = new FlowForgeDatabase(),
     private readonly options: RepositoryOptions = {},
@@ -110,10 +111,12 @@ export class DexieWorkflowRepository implements WorkflowRepository {
       const workflow = readWorkflow(id, await workflows.get(id), await drafts.get(id));
       if (workflow.draft.revision !== expectedRevision) throw new RevisionConflictError(id);
 
-      const taken = (await this.versionRows(id)).map((row) => row.version);
-      const version = newVersion(workflow, taken, this.options);
-      // `add` refuses to overwrite, which keeps versions immutable.
-      await versions.add(version);
+      const rows = await this.versionRows(id);
+      if (rows.some((row) => row.revision === expectedRevision)) throw new AlreadyPublishedError();
+      const version = newVersion(workflow, rows.map((row) => row.version), this.options);
+      // `add` refuses to overwrite, which keeps versions immutable. The stored
+      // revision is not part of a version, and is dropped when one is read.
+      await versions.add({ ...version, revision: expectedRevision });
       return version;
     });
   }
@@ -174,6 +177,14 @@ export class DexieWorkflowRepository implements WorkflowRepository {
     await this.db.transaction("rw", runs, runLogs, async () => {
       await runs.where("workflowId").equals(workflowId).delete();
       await runLogs.where("workflowId").equals(workflowId).delete();
+    });
+  }
+
+  async clear(): Promise<void> {
+    const { workflows, drafts, versions, runs, runLogs } = this.db;
+    const tables = [workflows, drafts, versions, runs, runLogs];
+    await this.db.transaction("rw", tables, async () => {
+      for (const table of tables) await table.clear();
     });
   }
 

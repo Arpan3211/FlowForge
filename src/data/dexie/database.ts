@@ -13,7 +13,8 @@ export interface RunLogRow {
 export class FlowForgeDatabase extends Dexie {
   workflows!: EntityTable<WorkflowSummary, "id">;
   drafts!: EntityTable<Draft, "workflowId">;
-  versions!: Table<Version, [string, number]>;
+  /** Each row also notes the draft revision it was published from. */
+  versions!: Table<Version & { revision?: number }, [string, number]>;
   /** Listing entries and logs apart, so the history list stays cheap. */
   runs!: Table<RunMeta, [string, string]>;
   runLogs!: Table<RunLogRow, [string, string]>;
