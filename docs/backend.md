@@ -161,6 +161,13 @@ keys such as `a.b` or `$x` are never read as database syntax.
   always sent. Computed for a 500-node, 5-minute run (226 KB log): 61 uploads
   and 10.3 MB without the limit, 18 and 3.0 MB with it.
 
+## Hosting notes
+
+- Atlas must allow the host's addresses. On Vercel they change, so allow
+  `0.0.0.0/0`. A refusal shows as `SSL alert number 80`.
+- A database client whose first connection fails stays closed, so the server
+  replaces it on the next request (`authProvider`).
+
 ## Environment variables
 
 | Name | Purpose |

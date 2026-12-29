@@ -1,7 +1,8 @@
 import { createWorkflowsApi } from "@/server/api/workflows-api";
-import { getAuth } from "@/server/auth";
+import { getAuth, type Auth } from "@/server/auth";
 
-let api: ReturnType<typeof createWorkflowsApi> | undefined;
+/** Rebuilt when the database connection is replaced. */
+let api: { auth: Auth; handle: ReturnType<typeof createWorkflowsApi> } | undefined;
 
 async function handle(request: Request): Promise<Response> {
   const auth = getAuth();
@@ -11,8 +12,8 @@ async function handle(request: Request): Promise<Response> {
       { status: 503 },
     );
   }
-  api ??= createWorkflowsApi(auth);
-  return api(request);
+  if (api?.auth !== auth) api = { auth, handle: createWorkflowsApi(auth) };
+  return api.handle(request);
 }
 
 export { handle as GET, handle as POST, handle as PUT, handle as PATCH, handle as DELETE };

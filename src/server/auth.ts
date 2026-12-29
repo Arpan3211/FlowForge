@@ -11,7 +11,11 @@ const EMAIL_WINDOW_SECONDS = 15 * 60;
 
 const DAY = 24 * 60 * 60;
 
-export function createAuth(config: ServerConfig, client: MongoClient) {
+export function createAuth(
+  config: ServerConfig,
+  client: MongoClient,
+  onUnreachable?: () => void,
+) {
   const db = client.db(config.MONGODB_DB);
   const secret = config.BETTER_AUTH_SECRET;
   const byEmail = (email: unknown) => ({
@@ -24,6 +28,7 @@ export function createAuth(config: ServerConfig, client: MongoClient) {
   const ready = () =>
     (indexes ??= ensureIndexes(db).catch((error: unknown) => {
       indexes = undefined;
+      onUnreachable?.();
       throw error;
     }));
 
@@ -115,13 +120,34 @@ export function createAuth(config: ServerConfig, client: MongoClient) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
-let instance: Auth | null | undefined;
+/**
+ * Hands out one instance, and a new one with a new client after the database
+ * could not be reached: a client whose first connection failed stays closed.
+ */
+export function authProvider(
+  config: ServerConfig,
+  connect = () => new MongoClient(config.MONGODB_URI),
+): () => Auth {
+  let current: Auth | undefined;
+  return () => {
+    if (current) return current;
+    const client = connect();
+    const auth = createAuth(config, client, () => {
+      if (current === auth) current = undefined;
+      void client.close().catch(() => {});
+    });
+    current = auth;
+    return auth;
+  };
+}
+
+let provider: (() => Auth) | null | undefined;
 
 /** One per server process, made on first use so that building needs no database. */
 export function getAuth(): Auth | null {
-  if (instance === undefined) {
+  if (provider === undefined) {
     const config = readServerConfig();
-    instance = config && createAuth(config, new MongoClient(config.MONGODB_URI));
+    provider = config && authProvider(config);
   }
-  return instance;
+  return provider && provider();
 }
