@@ -26,6 +26,12 @@ export interface RunHistory {
   setRunStatus(workflowId: string, runId: string, status: StoredStatus): Promise<void>;
   deleteRun(workflowId: string, runId: string): Promise<void>;
   deleteRuns(workflowId: string): Promise<void>;
+  /** Says a run is still alive, to a store that cannot see the tab's lock. */
+  heartbeat?(workflowId: string, runId: string): Promise<void>;
+  /** True when the store itself decides that a run was interrupted. */
+  readonly decidesInterrupted?: boolean;
+  /** How often to write a run in progress, when not the default. */
+  readonly saveEveryMs?: number;
 }
 
 export class RunNotFoundError extends Error {

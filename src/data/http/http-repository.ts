@@ -13,11 +13,13 @@ import {
   InvalidGraphError,
   QuotaExceededError,
   RevisionConflictError,
+  RunNotFoundError,
   VersionNotFoundError,
   WorkflowNotFoundError,
   type NewWorkflow,
-  type WorkflowStore,
+  type WorkflowRepository,
 } from "../repository";
+import type { RunMeta, RunRecord, StoredStatus } from "@/domain/simulator/history";
 import { API_HEADER, type ApiErrorBody } from "./codes";
 
 export class SignedOutError extends Error {
@@ -29,6 +31,11 @@ export class ServerUnavailableError extends Error {
   override name = "ServerUnavailableError";
 }
 
+/** The request was refused for its size. */
+class TooLargeError extends Error {
+  override name = "TooLargeError";
+}
+
 function toError(body: Partial<ApiErrorBody>, id: string): Error {
   const message = body.message ?? "The server could not be reached.";
   switch (body.code) {
@@ -38,6 +45,10 @@ function toError(body: Partial<ApiErrorBody>, id: string): Error {
       return new WorkflowNotFoundError(id);
     case "version_not_found":
       return new VersionNotFoundError();
+    case "run_not_found":
+      return new RunNotFoundError();
+    case "too_large":
+      return new TooLargeError(message);
     case "revision_conflict":
       return new RevisionConflictError(id);
     case "already_published":
@@ -71,7 +82,11 @@ interface Options {
  * The same interface as the browser stores, over the workflow API. Not used by
  * the screens yet: that comes with signing in and importing (step 4).
  */
-export class HttpWorkflowRepository implements WorkflowStore {
+export class HttpWorkflowRepository implements WorkflowRepository {
+  readonly decidesInterrupted = true;
+  /** Each write sends the whole log, so less often than to a local store. */
+  readonly saveEveryMs = 5000;
+
   constructor(private readonly options: Options = {}) {}
 
   async list(): Promise<WorkflowSummary[]> {
@@ -119,6 +134,61 @@ export class HttpWorkflowRepository implements WorkflowStore {
 
   getVersion(id: string, version: number): Promise<Version> {
     return this.send("GET", `/${encodeURIComponent(id)}/versions/${version}`, id);
+  }
+
+  async saveRun({ id, workflowId, events, ...meta }: Omit<RunRecord, "size">): Promise<boolean> {
+    const { source, status, startedAt, retryOf, note } = meta;
+    try {
+      const { kept } = await this.send<{ kept: boolean }>("PUT", this.run(workflowId, id), workflowId, {
+        source,
+        status,
+        startedAt,
+        retryOf,
+        note,
+        events,
+      });
+      return kept;
+    } catch (error) {
+      if (error instanceof TooLargeError) return false;
+      throw error;
+    }
+  }
+
+  listRuns(workflowId: string): Promise<RunMeta[]> {
+    return this.send("GET", `/${encodeURIComponent(workflowId)}/runs`, workflowId);
+  }
+
+  getRun(workflowId: string, runId: string): Promise<RunRecord> {
+    return this.send("GET", this.run(workflowId, runId), workflowId);
+  }
+
+  async setRunStatus(workflowId: string, runId: string, status: StoredStatus): Promise<void> {
+    await this.send("PATCH", this.run(workflowId, runId), workflowId, { status });
+  }
+
+  async heartbeat(workflowId: string, runId: string): Promise<void> {
+    await this.send("POST", `${this.run(workflowId, runId)}/heartbeat`, workflowId);
+  }
+
+  async deleteRun(workflowId: string, runId: string): Promise<void> {
+    await this.discard(this.run(workflowId, runId), workflowId);
+  }
+
+  async deleteRuns(workflowId: string): Promise<void> {
+    await this.discard(`/${encodeURIComponent(workflowId)}/runs`, workflowId);
+  }
+
+  private run(workflowId: string, runId: string) {
+    return `/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(runId)}`;
+  }
+
+  /** A workflow that is gone took its runs with it. */
+  private async discard(path: string, workflowId: string) {
+    try {
+      await this.send("DELETE", path, workflowId);
+    } catch (error) {
+      if (!(error instanceof WorkflowNotFoundError)) throw error;
+    }
   }
 
   private async pages<T>(path: string, parameter: string, id = ""): Promise<T[]> {

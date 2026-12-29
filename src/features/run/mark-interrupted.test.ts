@@ -20,6 +20,16 @@ async function setup() {
 }
 
 describe("markInterrupted", () => {
+  it("leaves the decision to a store that follows heartbeats", async () => {
+    const { repository, id, save, statuses } = await setup();
+    await save("elsewhere", "running");
+    Object.assign(repository, { decidesInterrupted: true });
+
+    await markInterrupted(repository, id, { isLocked: async () => false });
+
+    expect(await statuses()).toEqual({ elsewhere: "running" });
+  });
+
   it("marks only running records that no tab holds", async () => {
     const { repository, id, save, statuses } = await setup();
     await save("abandoned", "running");

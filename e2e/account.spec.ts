@@ -60,3 +60,7 @@ test("lets a guest clear the data in this browser", async ({ page }) => {
 test("answers the workflow API only with a session", async ({ request }) => {
   expect((await request.get("/api/workflows")).status()).toBe(401);
 });
+
+test("answers the run history API only with a session", async ({ request }) => {
+  expect((await request.get("/api/workflows/some-id/runs")).status()).toBe(401);
+});

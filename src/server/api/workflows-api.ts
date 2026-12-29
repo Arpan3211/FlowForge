@@ -6,16 +6,20 @@ import {
   InvalidGraphError,
   QuotaExceededError,
   RevisionConflictError,
+  RunNotFoundError,
   VersionNotFoundError,
   WorkflowNotFoundError,
   type RepositoryOptions,
 } from "@/data/repository";
+import { exceedsDepth } from "@/domain/workflow/depth";
 import { workflowNameSchema } from "@/domain/workflow/schema";
+import type { RunEvent } from "@/domain/simulator/types";
 import type { WorkflowGraph } from "@/domain/workflow/types";
 import type { Auth } from "../auth";
 import { createCipherBox } from "../crypto";
 import { consume } from "../limits";
 import { MongoWorkflowRepository } from "../repository/mongo-repository";
+import { MongoRunHistory } from "../repository/mongo-run-history";
 
 /** A 2 MB graph and the JSON around it. */
 export const MAX_BODY_BYTES = 2_100_000;
@@ -34,6 +38,8 @@ class ApiError extends Error {
 }
 
 const workflowId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+/** A graph in a run log nests deeper than one on its own. */
+const MAX_EVENT_DEPTH = 64;
 const versionNumber = z.coerce.number().int().min(1);
 const revision = z.int().min(1);
 // Checked in full by the store, with the same schema as every other write.
@@ -43,6 +49,22 @@ const bodies = {
   rename: z.strictObject({ name: workflowNameSchema }),
   draft: z.strictObject({ revision, graph }),
   publish: z.strictObject({ revision }),
+  run: z.strictObject({
+    source: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("draft") }),
+      z.strictObject({ kind: z.literal("version"), version: z.int().min(1) }),
+    ]),
+    status: z.enum(["running", "succeeded", "failed", "cancelled", "timedOut"]),
+    startedAt: z.int().min(0),
+    retryOf: workflowId.optional(),
+    note: z.string().max(200).optional(),
+    // The depth check comes first: masking walks the values recursively.
+    events: z.custom<RunEvent[]>(
+      (value) => Array.isArray(value) && !exceedsDepth(value, MAX_EVENT_DEPTH),
+      "This run log cannot be read.",
+    ),
+  }),
+  status: z.strictObject({ status: z.literal("interrupted") }),
 };
 
 const tooLarge = () => new ApiError(413, "too_large", "This is too large to save.");
@@ -74,6 +96,8 @@ type Store = MongoWorkflowRepository;
 
 interface Call {
   store: Store;
+  runs: MongoRunHistory;
+  run: string;
   request: Request;
   url: URL;
   id: string;
@@ -118,14 +142,38 @@ const routes: Record<string, Partial<Record<string, Handler>>> = {
   ":id/versions/:version": {
     GET: ({ store, id, version }) => store.getVersion(id, versionNumber.parse(version)),
   },
+  ":id/runs": {
+    GET: ({ runs, id }) => runs.listRuns(id),
+    DELETE: ({ runs, id }) => runs.deleteRuns(id),
+  },
+  ":id/runs/:run": {
+    GET: ({ runs, id, run }) => runs.getRun(id, run),
+    PUT: async (call) => {
+      const sent = await body(call, bodies.run);
+      return { kept: await call.runs.saveRun({ ...sent, id: call.run, workflowId: call.id }) };
+    },
+    PATCH: async (call) => {
+      await body(call, bodies.status);
+      await call.runs.setRunStatus(call.id, call.run);
+    },
+    DELETE: ({ runs, id, run }) => runs.deleteRun(id, run),
+  },
+  ":id/runs/:run/heartbeat": {
+    POST: ({ runs, id, run }) => runs.heartbeat(id, run),
+  },
 };
 
 function match(path: string) {
-  const [id, part, version, ...rest] = path.split("/").filter(Boolean);
-  if (rest.length > 0 || (version !== undefined && part !== "versions")) return null;
-  const pattern = [id && ":id", part, version && ":version"].filter(Boolean).join("/");
+  const [id, part, item, action, ...rest] = path.split("/").filter(Boolean);
+  const names: Record<string, string> = { versions: ":version", runs: ":run" };
+  const name = item === undefined ? undefined : names[part ?? ""];
+  if (rest.length > 0 || (item !== undefined && !name)) return null;
+  const pattern = [id && ":id", part, name, action].filter(Boolean).join("/");
   const methods = Object.hasOwn(routes, pattern) ? routes[pattern] : undefined;
-  return methods ? { methods, id: id ?? "", version: version ?? "" } : null;
+  if (!methods) return null;
+  const version = part === "versions" ? (item ?? "") : "";
+  const run = part === "runs" ? (item ?? "") : "";
+  return { methods, id: id ?? "", version, run };
 }
 
 const reply = (status: number, value: unknown, cookies: string[] = []) => {
@@ -145,6 +193,7 @@ function failure(error: unknown): [number, ApiErrorBody] {
   if (error instanceof ApiError) return as(error.status, error.code);
   if (error instanceof WorkflowNotFoundError) return as(404, "not_found");
   if (error instanceof VersionNotFoundError) return as(404, "version_not_found");
+  if (error instanceof RunNotFoundError) return as(404, "run_not_found");
   if (error instanceof RevisionConflictError) return as(409, "revision_conflict");
   if (error instanceof AlreadyPublishedError) return as(409, "already_published");
   if (error instanceof InvalidGraphError) return as(400, "invalid_graph", error.reason);
@@ -191,13 +240,17 @@ export function createWorkflowsApi(auth: Auth, options: RepositoryOptions = {}) 
       if (request.method !== "GET") {
         await checkSameSite(request);
         const allowed = await consume(db, {
-          name: "write",
+          // Apart, so that a busy run cannot use up what autosave needs.
+          name: found.run ? "run-write" : "write",
           subject: session.userId,
           secret: config.BETTER_AUTH_SECRET,
           max: WRITES_PER_MINUTE,
           windowSeconds: 60,
         });
         if (!allowed) throw new ApiError(429, "rate_limited", "Too many changes. Wait a moment.");
+      }
+      if (found.run && !workflowId.safeParse(found.run).success) {
+        throw new ApiError(404, "run_not_found", "This run cannot be read.");
       }
       if (found.id && !workflowId.safeParse(found.id).success) {
         throw new ApiError(404, "not_found", "This workflow no longer exists.");
@@ -208,8 +261,13 @@ export function createWorkflowsApi(auth: Auth, options: RepositoryOptions = {}) 
         box,
         quotaBytes: config.USER_QUOTA_BYTES,
       });
-      const { id, version } = found;
-      return reply(200, await handler({ store, request, url, id, version }), cookies);
+      const runs = new MongoRunHistory(client, db, session.userId, {
+        now: options.now,
+        quotaBytes: config.USER_RUN_QUOTA_BYTES,
+      });
+      const { id, version, run } = found;
+      const call = { store, runs, request, url, id, version, run };
+      return reply(200, await handler(call), cookies);
     } catch (error) {
       const [status, value] = failure(error);
       return reply(status, value, cookies);

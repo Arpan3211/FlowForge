@@ -8,7 +8,7 @@ const schema = z.object({
   MONGODB_DB: z.string().min(1).default("flowforge"),
   BETTER_AUTH_SECRET: z.string().min(32, "Use at least 32 characters"),
   BETTER_AUTH_URL: z.url(),
-  MAX_USERS: whole(100),
+  MAX_USERS: whole(50),
   AUTH_SIGNUPS_PER_HOUR: whole(5),
   ENCRYPTION_KEYS: z.string("Required").transform((text, ctx) => {
     try {
@@ -19,6 +19,8 @@ const schema = z.object({
     }
   }),
   USER_QUOTA_BYTES: whole(5_000_000),
+  /** Run history, counted apart from workflows. */
+  USER_RUN_QUOTA_BYTES: whole(2_000_000),
 });
 
 export type ServerConfig = z.infer<typeof schema>;

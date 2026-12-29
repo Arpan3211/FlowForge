@@ -6,6 +6,14 @@ import type { RunEvent, RunSource, RunStatus } from "./types";
 export const MAX_RUNS = 20;
 export const MAX_HISTORY_SIZE = 5_000_000;
 
+/** How often a run in progress says it is alive, to a store that needs telling. */
+export const HEARTBEAT_EVERY_MS = 10_000;
+/**
+ * Silence after which such a run counts as interrupted. Longer than a minute,
+ * because browsers slow the timers of hidden tabs to about that.
+ */
+export const HEARTBEAT_STALE_MS = 150_000;
+
 export type StoredStatus = RunStatus | "running" | "interrupted";
 
 export interface RunMeta {

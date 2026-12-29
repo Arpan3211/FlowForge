@@ -15,6 +15,8 @@ export async function markInterrupted(
     isLocked?: (runId: string) => Promise<boolean>;
   } = {},
 ): Promise<RunMeta[]> {
+  // A store shared between devices knows better than this browser's locks.
+  if (repository.decidesInterrupted) return repository.listRuns(workflowId);
   const running = (run: RunMeta) => run.status === "running" && run.id !== except;
   const runs = await repository.listRuns(workflowId);
   const free = new Set<string>();

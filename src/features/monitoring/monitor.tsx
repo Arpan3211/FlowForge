@@ -20,6 +20,7 @@ import type { RunHandle, RunRequest } from "@/features/run/use-run";
 import { HistoryList } from "./history-list";
 import { RetryBar } from "./retry-bar";
 import { RunViewer } from "./run-viewer";
+import { UnsavedBar } from "./unsaved-bar";
 import { openRun, useHistory } from "./use-history";
 
 interface Props {
@@ -84,6 +85,7 @@ export function Monitor(props: Props) {
             Could not read the run history. Reload the page to try again.
           </p>
         )}
+        {current && <UnsavedBar run={current} />}
         {shown && graph ? (
           <>
             <RetryBar run={shown} disabled={running} onRetry={onRetry} />

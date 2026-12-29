@@ -245,7 +245,13 @@ Backend
   session, origin and write rate. The store is built for one user id.
 - Every write and its quota change share a transaction
   (`server/repository/mongo-repository.ts`).
-- `data/store-contract.ts` is the suite every store passes, HTTP included.
+- `data/store-contract.ts` holds the suites every store passes, HTTP included:
+  workflows and run history.
+- Runs have their own 2 MB budget and usage record, apart from the 5 MB for
+  workflows and versions. Run writes have their own rate limit.
+- The server masks run logs again before storing (`domain/simulator/mask-events.ts`).
+- A server store decides "interrupted" from heartbeats (`decidesInterrupted`);
+  browser stores use the tab's lock.
 - A draft revision is published at most once, in every implementation.
 - The screens use the browser store until step 4. Do not suggest cloud saving.
 

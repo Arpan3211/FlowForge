@@ -9,6 +9,7 @@ export type ApiErrorCode =
   | "invalid_request"
   | "not_found"
   | "version_not_found"
+  | "run_not_found"
   | "revision_conflict"
   | "already_published"
   | "invalid_graph"

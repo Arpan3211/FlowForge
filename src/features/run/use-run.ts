@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { useRepository } from "@/data/repository-provider";
 import { runWorkflow, type RunOptions } from "@/domain/simulator/engine";
-import { MAX_RUNS } from "@/domain/simulator/history";
+import { HEARTBEAT_EVERY_MS, MAX_RUNS } from "@/domain/simulator/history";
 import type { RawRun, Reuse } from "@/domain/simulator/retry";
 import { createRunLog, type RunLog } from "@/domain/simulator/run-log";
 import type { Clock, RunSource } from "@/domain/simulator/types";
@@ -38,6 +38,8 @@ export interface RunProgress {
   /** Events so far, updated at most every `SHOW_EVERY_MS`. */
   length: number;
   done: boolean;
+  /** The last write to history failed, so what is stored is out of date. */
+  unsaved?: boolean;
 }
 
 /** A run being made, or one read back from history. */
@@ -47,6 +49,8 @@ export interface RunHandle {
   retryOf?: string | undefined;
   log: RunLog;
   progress: StoreApi<RunProgress>;
+  /** Writes the run to history again. Only for a run made in this tab. */
+  save?: () => void;
 }
 
 export type RunRequest = Pick<RunOptions, "graph" | "source" | "forced" | "timeoutMs" | "reuse"> & {
@@ -78,7 +82,7 @@ export function useRun(workflowId: string) {
       const startedAt = Date.now();
       const log = createRunLog();
       const progress = createStore<RunProgress>()(() => ({ length: 0, done: false }));
-      const handle = { id, source: request.source, retryOf, log, progress };
+      const handle: RunHandle = { id, source: request.source, retryOf, log, progress };
 
       const outputs = new Map<NodeId, Reuse>();
       rawRuns.set(id, { graph: request.graph, outputs });
@@ -96,11 +100,13 @@ export function useRun(workflowId: string) {
       let written = -1;
       let queue: Promise<unknown> = lock;
       let warned = false;
+      let latest: ReturnType<typeof log.end>["status"] = "running";
       const warn = (message: string) => {
         if (!warned) toast.warning(message);
         warned = true;
       };
-      const persist = (status: ReturnType<typeof log.end>["status"]) => {
+      const persist = (status: typeof latest) => {
+        latest = status;
         const events = [...log.events];
         written = events.length;
         queue = queue
@@ -118,9 +124,15 @@ export function useRun(workflowId: string) {
           .then(
             (kept) => {
               if (!kept) warn("This run is too large to keep in history");
+              progress.setState({ unsaved: false });
               setSaved((count) => count + 1);
             },
-            () => warn("The run could not be saved to history"),
+            () => {
+              // So that the next tick tries again while the run goes on.
+              written = -1;
+              progress.setState({ unsaved: true });
+              warn("The run could not be saved to history");
+            },
           );
         return queue;
       };
@@ -136,23 +148,32 @@ export function useRun(workflowId: string) {
           pending ||= window.setTimeout(() => refresh(false), SHOW_EVERY_MS);
         },
       });
+      handle.save = () => void persist(latest);
       setCurrent(handle);
       setRunning(true);
       void persist("running");
       const timer = window.setInterval(() => {
         if (log.events.length !== written) void persist("running");
-      }, SAVE_EVERY_MS);
+      }, repository.saveEveryMs ?? SAVE_EVERY_MS);
+      // Separate from writing: a long delay produces no events to write.
+      const beat = window.setInterval(() => {
+        repository.heartbeat?.(workflowId, id).catch(() => {});
+      }, HEARTBEAT_EVERY_MS);
+      const stopTimers = () => {
+        window.clearInterval(timer);
+        window.clearInterval(beat);
+      };
 
       void finished
         .then(async (status) => {
           refresh(true);
           if (controller.current === own) setRunning(false);
-          window.clearInterval(timer);
+          stopTimers();
           await persist(status);
         })
         .catch(() => toast.error("The simulator stopped unexpectedly"))
         .finally(async () => {
-          window.clearInterval(timer);
+          stopTimers();
           (await lock)();
         });
       return handle;

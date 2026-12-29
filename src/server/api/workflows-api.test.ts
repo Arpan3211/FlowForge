@@ -7,7 +7,14 @@ import {
   RevisionConflictError,
   type RepositoryOptions,
 } from "@/data/repository";
-import { describeWorkflowStore, tickingClock } from "@/data/store-contract";
+import {
+  describeRunHistory,
+  describeWorkflowStore,
+  run,
+  tickingClock,
+  type Harness,
+} from "@/data/store-contract";
+import { HEARTBEAT_STALE_MS } from "@/domain/simulator/history";
 import { graphOf } from "@/domain/workflow/test-fixtures";
 import type { WorkflowGraph } from "@/domain/workflow/types";
 import { nodeRegistry } from "@/nodes/registry";
@@ -103,10 +110,22 @@ const usageOf = (db: Db, userId: string) =>
     _id: userId,
   });
 
+/** A server clock that tests can move forward. */
+function movableClock() {
+  const tick = tickingClock().now!;
+  let ahead = 0;
+  return {
+    now: () => new Date(tick().getTime() + ahead),
+    pass: (ms = HEARTBEAT_STALE_MS + 60_000) => {
+      ahead += ms;
+    },
+  };
+}
+
 /** What the usage record should say, counted from what is really stored. */
 async function storedBytes(db: Db, userId: string) {
   let total = 0;
-  for (const name of ["workflows", "versions", "runs", "runLogs"]) {
+  for (const name of ["workflows", "versions"]) {
     for (const doc of await db.collection(name).find({ userId }).toArray()) {
       total += doc.bytes as number;
     }
@@ -126,12 +145,14 @@ function graphOfSize(size: number): WorkflowGraph {
 const fulfilled = (results: PromiseSettledResult<unknown>[]) =>
   results.filter((result) => result.status === "fulfilled").length;
 
-describeWorkflowStore("http", async () => {
-  const { db, user } = await setup();
+async function harness(): Promise<Harness<HttpWorkflowRepository>> {
+  const clock = movableClock();
+  const { db, user } = await setup({}, clock);
   const owner = await user("owner@example.com");
   const workflows = db.collection<{ _id: string }>("workflows");
   return {
     repository: owner.repository,
+    passTime: async () => clock.pass(),
     corruptDraft: async (id, { revision, graph }) => {
       await workflows.updateOne({ _id: id }, { $set: { revision, graph: JSON.stringify(graph) } });
     },
@@ -139,7 +160,16 @@ describeWorkflowStore("http", async () => {
       await workflows.updateOne({ _id: id }, { $set: patch });
     },
   };
-});
+}
+
+describeWorkflowStore("http", harness);
+describeRunHistory("http", harness);
+
+/** A run as a client would upload it. */
+const upload = (status = "succeeded") => {
+  const { source, startedAt, events } = run("w", "r", 1, status);
+  return { source, status, startedAt, events };
+};
 
 /** Every route, with the body it expects. */
 const routes = (id: string): [string, string, unknown?][] => [
@@ -153,6 +183,14 @@ const routes = (id: string): [string, string, unknown?][] => [
   ["POST", `/${id}/publish`, { revision: 1 }],
   ["GET", `/${id}/versions`],
   ["GET", `/${id}/versions/1`],
+  ["GET", `/${id}/runs`],
+  ["GET", `/${id}/runs/mine`],
+  ["PUT", `/${id}/runs/mine`, upload("failed")],
+  ["PUT", `/${id}/runs/another`, upload()],
+  ["PATCH", `/${id}/runs/mine`, { status: "interrupted" }],
+  ["POST", `/${id}/runs/mine/heartbeat`],
+  ["DELETE", `/${id}/runs/mine`],
+  ["DELETE", `/${id}/runs`],
 ];
 
 async function ownedWorkflow() {
@@ -160,7 +198,10 @@ async function ownedWorkflow() {
   const owner = await world.user("owner@example.com");
   const { summary } = await owner.repository.create({ name: "Private", graph: graphOfSize(1) });
   await owner.repository.publish(summary.id, 1);
+  await owner.repository.saveRun(run(summary.id, "mine", 1, "running"));
   const snapshot = async () => ({
+    runs: await world.db.collection("runs").find({ userId: owner.id }).toArray(),
+    logs: await world.db.collection("runLogs").find({ userId: owner.id }).toArray(),
     workflows: await world.db.collection("workflows").find({ userId: owner.id }).toArray(),
     versions: await world.db.collection("versions").find({ userId: owner.id }).toArray(),
   });
@@ -199,7 +240,8 @@ describe("who may call the workflow API", () => {
       const text = await response.text();
       expect(text).not.toContain("Private");
       // A list of versions is simply empty, as for an id that never existed.
-      if (path.endsWith("/versions")) expect(JSON.parse(text)).toEqual({ items: [], next: null });
+      if (method === "GET" && path.endsWith("/runs")) expect(JSON.parse(text)).toEqual([]);
+      else if (path.endsWith("/versions")) expect(JSON.parse(text)).toEqual({ items: [], next: null });
       else expect([method, path, response.status]).toEqual([method, path, 404]);
     }
     expect(await other.repository.list()).toEqual([]);
@@ -335,9 +377,6 @@ describe("concurrent writes", () => {
 
   it("keeps everything when deleting fails part way", async () => {
     const { db, config, owner, id, snapshot } = await ownedWorkflow();
-    const run = { userId: owner.id, workflowId: id, runId: "r", bytes: 100 };
-    await db.collection("runs").insertOne({ ...run });
-    await db.collection("runLogs").insertOne({ ...run });
     const before = { ...(await snapshot()), usage: await usageOf(db, owner.id) };
 
     const broken = new Proxy(db, {
@@ -453,4 +492,288 @@ function readKeys(text: string) {
     BETTER_AUTH_URL: ORIGIN,
     ENCRYPTION_KEYS: text,
   })!.ENCRYPTION_KEYS;
+}
+
+/** A workflow and a way to look at what the run store holds for it. */
+async function runWorld(env: Record<string, string> = {}) {
+  const clock = movableClock();
+  const world = await setup(env, clock);
+  const owner = await world.user("owner@example.com");
+  const { summary } = await owner.repository.create({ name: "Runs" });
+  const id = summary.id;
+  const records = () => world.db.collection("runs").find({}, { sort: { runId: 1 } }).toArray();
+  const charged = async () =>
+    (await world.db.collection<{ _id: string; bytes: number }>("runUsage").findOne({
+      _id: owner.id,
+    }))?.bytes ?? 0;
+  const stored = async () =>
+    (await records()).reduce((total, doc) => total + (doc.bytes as number), 0);
+  const statuses = async () =>
+    Object.fromEntries((await owner.repository.listRuns(id)).map((r) => [r.id, r.status]));
+  return { ...world, clock, owner, id, records, charged, stored, statuses };
+}
+
+/** A log that has got as far as `steps` events after its start. */
+function progressed(workflowId: string, runId: string, steps: number, status = "running") {
+  const record = run(workflowId, runId, 1, status);
+  const node = Object.keys(record.events[0]!.graph.nodes)[0]!;
+  const more = Array.from({ length: steps }, (_, i) => ({
+    type: "attemptStarted" as const,
+    seq: i + 1,
+    at: i + 1,
+    nodeId: node as never,
+    attempt: i + 1,
+  }));
+  return { ...record, events: [...record.events, ...more] };
+}
+
+/** A run log padded to about `size` bytes. */
+function runOfSize(workflowId: string, runId: string, startedAt: number, size: number) {
+  const record = run(workflowId, runId, startedAt, "succeeded");
+  Object.assign(record.events[0]!, { padding: "x".repeat(size) });
+  return record;
+}
+
+describe("repeated and late uploads", () => {
+  it("counts a run once, however often it is sent", async () => {
+    const { owner, id, records, charged, stored } = await runWorld();
+    const sent = progressed(id, "r", 3, "succeeded");
+
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () => owner.repository.saveRun(sent)),
+    );
+    await owner.repository.saveRun(sent);
+
+    expect(results).toEqual(Array(6).fill(true));
+    expect(await records()).toHaveLength(1);
+    expect(await charged()).toBe(await stored());
+  });
+
+  it("never goes back to an older or unfinished state", async () => {
+    const { owner, id, statuses, charged, stored } = await runWorld();
+    await owner.repository.saveRun(progressed(id, "r", 3));
+    await owner.repository.saveRun(progressed(id, "r", 1));
+    expect((await owner.repository.getRun(id, "r")).events).toHaveLength(4);
+
+    await owner.repository.saveRun(progressed(id, "r", 5, "succeeded"));
+    await owner.repository.saveRun(progressed(id, "r", 9));
+
+    expect(await statuses()).toEqual({ r: "succeeded" });
+    expect((await owner.repository.getRun(id, "r")).events).toHaveLength(6);
+    expect(await charged()).toBe(await stored());
+  });
+
+  it("does not bring back a deleted run", async () => {
+    const { owner, id, charged } = await runWorld();
+    await owner.repository.saveRun(progressed(id, "r", 1));
+    await owner.repository.deleteRun(id, "r");
+
+    expect(await owner.repository.saveRun(progressed(id, "r", 2, "succeeded"))).toBe(true);
+    expect(await owner.repository.listRuns(id)).toEqual([]);
+    expect(await charged()).toBe(0);
+  });
+});
+
+describe("heartbeat", () => {
+  it("keeps a quiet run alive, and marks it interrupted only once silent", async () => {
+    const { owner, id, clock, statuses } = await runWorld();
+    await owner.repository.saveRun(progressed(id, "r", 1));
+
+    for (let i = 0; i < 5; i++) {
+      clock.pass(HEARTBEAT_STALE_MS - 60_000);
+      await owner.repository.heartbeat(id, "r");
+    }
+    expect(await statuses()).toEqual({ r: "running" });
+    // Asking is not enough while the heartbeat is fresh.
+    await owner.repository.setRunStatus(id, "r", "interrupted");
+    expect(await statuses()).toEqual({ r: "running" });
+
+    clock.pass();
+    expect(await statuses()).toEqual({ r: "interrupted" });
+  });
+
+  it("takes a late update after the run was marked interrupted", async () => {
+    const { owner, id, clock, statuses } = await runWorld();
+    const interrupted = async () => {
+      clock.pass();
+      expect((await statuses()).r).toBe("interrupted");
+    };
+    await owner.repository.saveRun(progressed(id, "r", 1));
+
+    // The same upload arriving again says nothing new.
+    await interrupted();
+    await owner.repository.saveRun(progressed(id, "r", 1));
+    expect((await statuses()).r).toBe("interrupted");
+
+    await owner.repository.heartbeat(id, "r");
+    expect((await statuses()).r).toBe("running");
+
+    await interrupted();
+    await owner.repository.saveRun(progressed(id, "r", 2));
+    expect((await statuses()).r).toBe("running");
+
+    await interrupted();
+    await owner.repository.saveRun(progressed(id, "r", 3, "succeeded"));
+    expect((await statuses()).r).toBe("succeeded");
+
+    // A heartbeat still on its way cannot reopen a finished run.
+    await owner.repository.heartbeat(id, "r");
+    expect((await statuses()).r).toBe("succeeded");
+  });
+});
+
+describe("run budget", () => {
+  const BUDGET = "20000";
+
+  it("removes the oldest runs across workflows to stay within it", async () => {
+    const { owner, id, charged, stored } = await runWorld({ USER_RUN_QUOTA_BYTES: BUDGET });
+    const second = (await owner.repository.create({ name: "Other" })).summary.id;
+    await owner.repository.saveRun(runOfSize(id, "oldest", 1, 6000));
+    await owner.repository.saveRun(runOfSize(second, "older", 2, 6000));
+    await owner.repository.saveRun(runOfSize(id, "newer", 3, 9000));
+
+    expect((await owner.repository.listRuns(id)).map((r) => r.id)).toEqual(["newer"]);
+    expect((await owner.repository.listRuns(second)).map((r) => r.id)).toEqual(["older"]);
+    expect(await charged()).toBe(await stored());
+    expect(await charged()).toBeLessThanOrEqual(20_000);
+
+    expect(await owner.repository.saveRun(runOfSize(id, "huge", 4, 30_000))).toBe(false);
+    expect(await charged()).toBe(await stored());
+  });
+
+  it("holds under concurrent uploads, and never drops a run still going", async () => {
+    const { owner, id, charged, stored } = await runWorld({ USER_RUN_QUOTA_BYTES: BUDGET });
+    const live = runOfSize(id, "live", 0, 8000);
+    await owner.repository.saveRun({ ...live, status: "running" });
+
+    await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        owner.repository.saveRun(runOfSize(id, `r${i}`, i + 1, 5000)),
+      ),
+    );
+
+    const kept = (await owner.repository.listRuns(id)).map((r) => r.id);
+    expect(kept).toContain("live");
+    expect(await charged()).toBe(await stored());
+    expect(await charged()).toBeLessThanOrEqual(20_000);
+    // No room beside the live run, so this one is refused rather than it.
+    expect(await owner.repository.saveRun(runOfSize(id, "large", 9, 15_000))).toBe(false);
+  });
+
+  it("is apart from the workflow quota, in both directions", async () => {
+    const { owner, id, db } = await runWorld({
+      USER_RUN_QUOTA_BYTES: BUDGET,
+      USER_QUOTA_BYTES: "3000",
+    });
+    for (let i = 0; i < 4; i++) {
+      expect(await owner.repository.saveRun(runOfSize(id, `r${i}`, i, 8000))).toBe(true);
+    }
+    // Runs fill their budget; saving and publishing carry on.
+    await owner.repository.saveDraft(id, 1, graphOfSize(100));
+    await owner.repository.publish(id, 2);
+    await expect(owner.repository.saveDraft(id, 2, graphOfSize(5000))).rejects.toThrow(
+      QuotaExceededError,
+    );
+    // And a full workflow quota does not stop a run being kept.
+    expect(await owner.repository.saveRun(runOfSize(id, "after", 9, 8000))).toBe(true);
+
+    await owner.repository.delete(id);
+    expect(await usageOf(db, owner.id)).toMatchObject({ bytes: 0, workflows: 0 });
+    expect((await db.collection("runUsage").findOne())?.bytes).toBe(0);
+  });
+
+  it("does not count run uploads against the limit on saving drafts", async () => {
+    const { owner, id } = await runWorld();
+    const statuses: number[] = [];
+    for (let i = 0; i < WRITES_PER_MINUTE; i += 50) {
+      const batch = Array.from({ length: 50 }, () =>
+        owner.call("POST", `/${id}/runs/x/heartbeat`),
+      );
+      statuses.push(...(await Promise.all(batch)).map((response) => response.status));
+    }
+    await owner.call("POST", `/${id}/runs/x/heartbeat`);
+
+    expect((await owner.call("POST", `/${id}/runs/x/heartbeat`)).status).toBe(429);
+    expect((await owner.repository.saveDraft(id, 1, graphOf(["a"]))).revision).toBe(2);
+  });
+});
+
+describe("masking on the server", () => {
+  it("lets no secret reach the database, whatever the client sent", async () => {
+    const { owner, id, db } = await runWorld();
+    const graph = graphOf(["a", "b"], [["a", "b"]]);
+    const [first, second] = Object.values(graph.nodes);
+    first!.sampleOutput = { note: "SECRET-sample" };
+    second!.type = "http_request";
+    second!.config = {
+      headers: [{ name: "Authorization", value: "Bearer SECRET-header" }],
+      mockBody: '{"password":"SECRET-inside-json"}',
+      body: "copy of SECRET-header",
+    };
+    // What flows into a sensitive header is secret, whatever it is called.
+    third(graph, "{{ nodes.a.code }}");
+
+    const events = [
+      { type: "runStarted", seq: 0, at: 0, source: { kind: "draft" }, graph },
+      {
+        type: "nodeSucceeded",
+        seq: 1,
+        at: 1,
+        nodeId: first!.id,
+        attempt: 1,
+        output: { code: "SECRET-flowing", deep: [{ apiKey: "SECRET-by-name" }] },
+      },
+      {
+        type: "nodeSucceeded",
+        seq: 2,
+        at: 2,
+        nodeId: second!.id,
+        attempt: 1,
+        output: { echo: "SECRET-by-name", cookie: { inner: "SECRET-cookie" } },
+        request: { headers: [{ name: "X-Auth-Token", value: "SECRET-request" }] },
+      },
+      {
+        type: "attemptFailed",
+        seq: 3,
+        at: 3,
+        nodeId: second!.id,
+        attempt: 1,
+        error: { code: "INTERNAL", message: "Refused SECRET-request and SECRET-inside-json" },
+      },
+    ];
+    const response = await owner.call("PUT", `/${id}/runs/r`, {
+      body: { source: { kind: "draft" }, status: "failed", startedAt: 1, events },
+    });
+    expect(response.status).toBe(200);
+
+    for (const { name } of await db.listCollections().toArray()) {
+      const stored = JSON.stringify(await db.collection(name).find().toArray());
+      expect([name, stored.match(/SECRET-[a-z-]+/g)]).toEqual([name, null]);
+    }
+    expect(JSON.stringify(await owner.repository.getRun(id, "r"))).toContain("••••");
+  });
+
+  it("refuses a log that is not one, or too deeply nested to check", async () => {
+    const { owner, id, records } = await runWorld();
+    let deep: unknown = "x";
+    for (let i = 0; i < 200; i++) deep = [deep];
+    const bad = [{ events: [] }, { events: [{ type: "nodeStarted" }] }, { events: [deep] }];
+
+    for (const patch of bad) {
+      const response = await owner.call("PUT", `/${id}/runs/r`, {
+        body: { ...upload(), ...patch },
+      });
+      expect(response.status).toBe(400);
+    }
+    expect(await records()).toEqual([]);
+  });
+});
+
+/** Adds a request node whose secret header comes from another node's output. */
+function third(graph: WorkflowGraph, expression: string) {
+  const extra = graphOf(["c"]);
+  const [node] = Object.values(extra.nodes);
+  node!.type = "http_request";
+  node!.config = { headers: [{ name: "Authorization", value: expression }] };
+  Object.assign(graph.nodes, extra.nodes);
 }

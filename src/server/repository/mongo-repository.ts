@@ -178,18 +178,29 @@ export class MongoWorkflowRepository implements WorkflowStore {
       );
       if (!doc) throw new WorkflowNotFoundError(id);
 
-      let freed = doc.bytes;
-      for (const name of ["versions", "runs", "runLogs"]) {
-        const collection = this.db.collection(name);
-        const [total] = await collection
+      // A real write: a run being uploaded at the same time has to start over.
+      const runUsage = this.db.collection<{ _id: string }>("runUsage");
+      await runUsage.updateOne(
+        { _id: this.userId },
+        { $inc: { writes: 1 } },
+        { upsert: true, session },
+      );
+      const total = async (name: string) => {
+        const [sum] = await this.db
+          .collection(name)
           .aggregate<{ bytes: number }>(
             [{ $match: mine }, { $group: { _id: null, bytes: { $sum: "$bytes" } } }],
             { session },
           )
           .toArray();
-        freed += total?.bytes ?? 0;
-        await collection.deleteMany(mine, { session });
+        return sum?.bytes ?? 0;
+      };
+      const freed = doc.bytes + (await total("versions"));
+      const runBytes = await total("runs");
+      for (const name of ["versions", "runs", "runLogs", "deletedRuns"]) {
+        await this.db.collection(name).deleteMany(mine, { session });
       }
+      await runUsage.updateOne({ _id: this.userId }, { $inc: { bytes: -runBytes } }, { session });
       await this.reserve(session, -freed, -1);
     });
   }
