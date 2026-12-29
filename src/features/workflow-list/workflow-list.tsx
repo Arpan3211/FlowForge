@@ -1,7 +1,7 @@
 "use client";
 
 import { ClipboardPaste, Plus } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { DeleteDialog } from "@/components/delete-dialog";
 import { ExportDialog } from "@/components/export-dialog";
 import { ListMessage } from "@/components/list-message";
@@ -24,7 +24,7 @@ type OpenDialog =
   | { type: "export"; workflow: WorkflowSummary; samples: number }
   | null;
 
-export function WorkflowList() {
+export function WorkflowList({ account }: { account?: ReactNode }) {
   const { state, refresh } = useWorkflowList();
   const actions = useWorkflowActions(refresh);
   const [query, setQuery] = useState("");
@@ -69,6 +69,7 @@ export function WorkflowList() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Workflows</h1>
         <div className="flex gap-2">
+          {account}
           {items.length > 0 && <DemoButton />}
           {importButton}
           <Button

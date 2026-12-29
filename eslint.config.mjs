@@ -25,7 +25,7 @@ const eslintConfig = defineConfig([
     // arguments typed by domain/workflow/catalog.ts.
     files: ["src/domain/**/*.ts"],
     rules: restrict(
-      [...UI_PACKAGES, ...UI_FOLDERS, "zustand", "dexie", "@/data/*", "@/nodes/*", "**/nodes/*"],
+      [...UI_PACKAGES, ...UI_FOLDERS, "zustand", "dexie", "mongodb", "@/server/*", "@/data/*", "@/nodes/*", "**/nodes/*"],
       "src/domain must stay free of UI, storage and the node registry.",
     ),
   },
@@ -35,6 +35,14 @@ const eslintConfig = defineConfig([
     rules: restrict(
       [...UI_PACKAGES, ...UI_FOLDERS, "./ui", "**/ui", "**/ui-registry"],
       "Node definitions hold behaviour only; put UI metadata in ui.ts.",
+    ),
+  },
+  {
+    // Server code must never be bundled into the browser.
+    files: ["src/{features,components,data,lib}/**/*.{ts,tsx}"],
+    rules: restrict(
+      ["@/server/*", "mongodb", "@better-auth/*", "better-auth/api", "better-auth/adapters/*"],
+      "Client code talks to the server over HTTP only.",
     ),
   },
   {

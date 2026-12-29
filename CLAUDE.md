@@ -8,9 +8,11 @@ code quality.
 
 ## Scope
 
-- Frontend only. No server, database, auth or queues.
-- Workflows are saved in IndexedDB behind a repository interface, so a real API
-  can replace it.
+- The editor and simulator run in the browser. A thin backend (accounts and
+  storage only, `docs/backend.md`) was approved after milestone 8, replacing
+  "frontend only". No queues and no server-side execution.
+- Guests save to IndexedDB. Everything goes through the repository interface, so
+  an API implementation can replace it.
 - Execution is simulated in the browser. HTTP, Email and Webhook nodes return
   editable mock responses and never call real services. The UI must say so.
 
@@ -64,6 +66,7 @@ One Playwright test must cover build, publish, run and inspect.
 
 - `npm run dev`
 - `npm run check`: type check, lint, unit tests
+- `npm run db`: a local MongoDB on port 27018, for `.env.local`
 - `npm run build && npm run e2e`: browser tests against the production build.
   Locally they use the installed Google Chrome.
 
@@ -74,6 +77,7 @@ One Playwright test must cover build, publish, run and inspect.
 - `src/domain/` pure TypeScript
 - `src/nodes/` node definitions and registry
 - `src/data/` repository interface, Dexie and in-memory implementations
+- `src/server/` server only; lint keeps client code from importing it
 - `src/features/` UI by feature
 - `src/components/` shared UI
 - `src/components/ui/` shadcn
@@ -228,6 +232,15 @@ Polish
 - `e2e/accessibility.spec.ts` runs axe on the main screens in both themes.
 - CI (`.github/workflows/ci.yml`) runs type check, lint, tests and build, not the
   browser tests.
+
+Backend
+
+- Better Auth for accounts; what it lacks is listed in `docs/backend.md`.
+- Every auth request goes through `auth.handle`, which waits for the indexes.
+- Server configuration fails closed, and error messages never print values.
+- Test MongoDB is `mongodb-memory-server`; its version is pinned in
+  `package.json` because newer builds do not run on Ubuntu 20.04.
+- Never commit secrets; `.env.example` holds names only.
 
 General
 

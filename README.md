@@ -1,11 +1,11 @@
 # FlowForge
 
-A visual workflow automation builder that runs entirely in the browser: design a
+A visual workflow automation builder whose editor and simulator run in the browser: design a
 workflow on a canvas, map data between steps, publish versions, run it and
 replay what happened.
 
 > **Execution is simulated.** HTTP, Email and Webhook nodes return mock responses
-> that you edit. Nothing is ever sent, and there is no server or account.
+> that you edit. Nothing is ever sent.
 
 Click **Try the demo** on the first screen to get a customer onboarding workflow
 with runs of both its branches, a failed run you can retry, and an automatic
@@ -107,7 +107,8 @@ This has not been tested with a real screen reader.
 
 - **Not secure for real secrets.** Data is stored unencrypted. Masking of
   sensitive values in runs is best-effort.
-- One browser profile: no sync, sharing or collaboration.
+- Work lives in one browser profile: no sync, sharing or collaboration yet.
+- Accounts have no email verification or password reset.
 - The editor is designed for desktop screens.
 - Run history keeps 20 runs and about 5 MB per workflow.
 - Retrying after a reload is refused when the run used masked values.
@@ -129,10 +130,24 @@ npm run build && npm run e2e   # browser tests (needs Google Chrome)
 
 ## Deploy to Vercel
 
-No environment variables or database are needed.
+As it is, the app needs no environment variables: it runs for guests, saving in
+the browser. To turn accounts on, add the variables from
+[.env.example](.env.example) in Vercel, with a MongoDB Atlas connection string
+and `BETTER_AUTH_URL` set to the site's https address. Atlas must accept
+connections from any address, since Vercel's change, so use a long random
+database password.
 
 1. Push the repository to GitHub.
 2. In Vercel, choose **Add New → Project** and import it.
 3. Keep the detected Next.js settings and press **Deploy**.
 
-Each visitor's data stays in their own browser.
+## Accounts (optional, in progress)
+
+Sign-up and sign-in work when a database is configured. **Workflows are not saved
+to the server yet**: they stay in the browser. See [docs/backend.md](docs/backend.md).
+
+```bash
+cp .env.example .env.local   # then fill it in
+npm run db                   # a local MongoDB, in its own terminal
+npm run dev
+```

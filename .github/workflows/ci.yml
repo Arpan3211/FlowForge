@@ -18,6 +18,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The test database, downloaded once. No secrets are needed.
+      - uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/mongodb-binaries
+          key: mongodb-${{ runner.os }}-${{ hashFiles('package.json') }}
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

@@ -1,0 +1,37 @@
+import { z } from "zod";
+
+const whole = (fallback: number) => z.coerce.number().int().min(0).default(fallback);
+
+const schema = z.object({
+  MONGODB_URI: z.string().min(1),
+  MONGODB_DB: z.string().min(1).default("flowforge"),
+  BETTER_AUTH_SECRET: z.string().min(32, "Use at least 32 characters"),
+  BETTER_AUTH_URL: z.url(),
+  MAX_USERS: whole(100),
+  AUTH_SIGNUPS_PER_HOUR: whole(5),
+});
+
+export type ServerConfig = z.infer<typeof schema>;
+
+const isLocal = (url: string) => ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
+
+/**
+ * Null without a database: the app then runs for guests only. A half-configured
+ * server is an error, so it cannot start up insecure.
+ */
+export function readServerConfig(
+  env: Record<string, string | undefined> = process.env,
+): ServerConfig | null {
+  if (!env.MONGODB_URI) return null;
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    // Names and reasons only; never the values.
+    const problems = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+    throw new Error(`Server configuration is incomplete. ${problems.join("; ")}`);
+  }
+  const { BETTER_AUTH_URL: url } = parsed.data;
+  if (!url.startsWith("https://") && !isLocal(url)) {
+    throw new Error("BETTER_AUTH_URL must use https, so that cookies are Secure.");
+  }
+  return parsed.data;
+}
